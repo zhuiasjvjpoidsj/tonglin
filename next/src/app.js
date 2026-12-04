@@ -208,14 +208,19 @@
   }
 
   function startSession() {
+    var now = Date.now();
     var s = E.createSession({
       minutes: draft.minutes,
       tag: draft.tag,
       species: draft.species,
       season: draft.season,
       mode: state.settings.mode,
-      startedAt: Date.now()
+      startedAt: now
     });
+    // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
+    if (room && room.isHost) {
+      room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed);
+    }
     if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
     else A.stop();
     A.ping('start');
@@ -581,11 +586,33 @@
     if (lv) lv.style.display = 'block';
   }
 
+  // 对方开局了：用同一个起始时刻建会话，两边计时才对得上
+  function onPeerStart(p) {
+    if (live) return;                       // 自己已经在专注，忽略
+    var at = parseInt(p[1], 10);
+    if (!at || isNaN(at)) at = Date.now();
+    var mins = parseInt(p[2], 10);
+    if (!mins || isNaN(mins)) mins = 25;
+    var s = E.createSession({
+      minutes: mins,
+      tag: p[5] || 'study',
+      species: p[3] || 'oak',
+      season: p[4] || state.settings.season,
+      seed: (function () { var v = parseInt(p[6], 10); return isNaN(v) ? null : v; })(),
+      mode: state.settings.mode,
+      startedAt: at
+    });
+    closeSheet(el.sheetRoom);
+    enterFocus(s);
+    toast('对方开局了，跟上');
+  }
+
   function makeRoom() {
     var r = new roomApi.Room();
     r.onLine = function (line) {
       var p = line.split('|');
-      if (p[0] === 'SIGNAL' && p[1]) toast(r.peerName + '：' + p[1]);
+      if (p[0] === 'SIGNAL' && p[1]) { toast(r.peerName + '：' + p[1]); return; }
+      if (p[0] === 'START') { onPeerStart(p); return; }
     };
     return r;
   }
