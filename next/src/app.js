@@ -77,7 +77,9 @@
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
-    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary']
+    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
+    'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
+    'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
 
   /* ---------------- 工具 ---------------- */
@@ -435,6 +437,63 @@
 
   /* ---------------- 设置 ---------------- */
 
+  /* ---------------- 账号 ---------------- */
+
+  function renderAccount() {
+    var A2 = window.TL.account;
+    if (!A2) return;
+    var a = A2.load();
+    if (a) {
+      el.accSetup.style.display = 'none';
+      el.accShow.style.display = 'block';
+      el.accCode.textContent = A2.fmtCode(a.code);
+      el.accMeta.textContent = a.nickname + ' · **** ' + a.phoneTail;
+    } else {
+      el.accSetup.style.display = 'block';
+      el.accShow.style.display = 'none';
+    }
+  }
+
+  if (el.btnAccount) el.btnAccount.addEventListener('click', function () {
+    renderAccount();
+    openSheet(el.sheetAccount);
+  });
+
+  if (el.accCreate) el.accCreate.addEventListener('click', function () {
+    var A2 = window.TL.account;
+    if (!A2) { toast('账号模块没加载'); return; }
+    var phone = el.accPhone.value;
+    if (!A2.looksLikePhone(phone)) { toast('手机号要 11 位、1 开头'); return; }
+    A2.create(phone, el.accNick.value).then(function () {
+      el.accPhone.value = '';
+      el.accNick.value = '';
+      renderAccount();
+      toast('身份码生成好了，记下来');
+    });
+  });
+
+  if (el.accCopy) el.accCopy.addEventListener('click', function () {
+    var A2 = window.TL.account;
+    var a = A2 && A2.load();
+    if (!a) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(a.code).then(function () {
+        toast('身份码已复制');
+      }, function () {
+        toast('复制失败，长按上面的码手动复制');
+      });
+    } else {
+      toast('长按上面的码手动复制');
+    }
+  });
+
+  if (el.accReset) el.accReset.addEventListener('click', function () {
+    if (!confirm('换账号后，原来的身份码就找不回来了。确定？')) return;
+    window.TL.account.clear();
+    renderAccount();
+    toast('已清空，可以重新设置');
+  });
+
   function renderStats() {
     var S = window.TL.stats;
     if (!S) return;
@@ -513,7 +572,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
