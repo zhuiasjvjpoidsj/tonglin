@@ -1,0 +1,752 @@
+/* 同林 · app.js —— 界面与状态。逻辑判断全部委托给 engine。 */
+(function () {
+  'use strict';
+
+  var E = window.TL.engine;
+  var F = window.TL.forest;
+  var A = window.TL.audio;
+
+  var STORE_KEY = 'tonglin.v1';
+  var MAX_SESSIONS = 500;
+  var HOME_TREE_LIMIT = 36;
+
+  /* ---------------- 状态 ---------------- */
+
+  var state = load();
+  var draft = {
+    minutes: 25,
+    tag: 'study',
+    species: 'oak',
+    season: state.settings.season || 'summer',
+    sound: 'rain'
+  };
+  var live = null;
+  var roomApi = window.TL.room;
+  var room = null;            // 联机房间；单人时为 null
+  var treeCache = {};
+  var toastTimer = null;
+
+  function defaults() {
+    return {
+      v: 1,
+      settings: {
+        graceSec: E.DEFAULT_GRACE_SEC,
+        mode: 'loose',
+        season: 'summer',
+        volume: 0.6,
+        muted: false,
+        soundOn: true,
+        nickname: ''
+      },
+      sessions: []
+    };
+  }
+
+  function load() {
+    var d = defaults();
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return d;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return d;
+      d.settings = Object.assign(d.settings, parsed.settings || {});
+      d.sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+    } catch (e) {
+      return defaults();
+    }
+    return d;
+  }
+
+  function save() {
+    if (state.sessions.length > MAX_SESSIONS) {
+      state.sessions = state.sessions.slice(-MAX_SESSIONS);
+    }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('存不进去了：浏览器本地空间满了或被禁用');
+    }
+  }
+
+  /* ---------------- DOM ---------------- */
+
+  var el = {};
+  ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
+    'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
+    'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
+    'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
+    'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
+    'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
+    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
+    'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
+    'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
+    .forEach(function (id) { el[id] = document.getElementById(id); });
+
+  /* ---------------- 工具 ---------------- */
+
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove('show'); }, 2600);
+  }
+
+  function treeFor(s) {
+    var key = s.species + '|' + s.seed + '|' + s.season;
+    if (!treeCache[key]) {
+      treeCache[key] = F.buildTree(s.species, s.seed, s.season);
+    }
+    return treeCache[key];
+  }
+
+  function applySeason() {
+    document.body.setAttribute('data-season', state.settings.season);
+  }
+
+  /* ---------------- 主页 ---------------- */
+
+  function renderHome() {
+    var sum = E.summary(state.sessions, Date.now());
+    el.statStreak.textContent = sum.streak;
+    el.statToday.textContent = sum.todayMin;
+    el.statCount.textContent = sum.doneCount;
+
+    var done = state.sessions
+      .filter(function (s) { return s.status === 'done'; })
+      .sort(function (a, b) { return (b.endedAt || 0) - (a.endedAt || 0); })
+      .slice(0, HOME_TREE_LIMIT);
+
+    el.forestGrid.innerHTML = '';
+
+    if (!done.length) {
+      el.forestEmpty.style.display = 'block';
+      el.forestHead.textContent = '还没有树';
+      return;
+    }
+
+    el.forestEmpty.style.display = 'none';
+    el.forestHead.textContent = '最近 ' + done.length + ' 棵 · 从新到旧';
+
+    var html = [];
+    for (var i = 0; i < done.length; i++) {
+      var s = done[i];
+      var tag = E.tagById(s.tag);
+      var title = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN', {
+        month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      }) + ' · ' + E.fmtMinutes(s.minutes) + ' · ' + tag.name;
+      html.push('<button class="tree-cell" data-id="' + s.id + '" title="' +
+        title.replace(/"/g, '&quot;') + '">' +
+        F.markup(treeFor(s), 1) +
+        '<span class="dot" style="background:' + tag.color + '"></span></button>');
+    }
+    el.forestGrid.innerHTML = html.join('');
+  }
+
+  el.forestGrid.addEventListener('click', function (ev) {
+    var cell = ev.target.closest('.tree-cell');
+    if (!cell) return;
+    var id = cell.getAttribute('data-id');
+    var s = state.sessions.filter(function (x) { return x.id === id; })[0];
+    if (s) showTreeDetail(s);
+  });
+
+  /* ---------------- 开种面板 ---------------- */
+
+  function openSheet(node) {
+    node.classList.add('open');
+    el.sheetMask.classList.add('open');
+  }
+  function closeSheet(node) {
+    node.classList.remove('open');
+    el.sheetMask.classList.remove('open');
+  }
+
+  function buildChips(container, items, currentId, onPick, labelFn) {
+    container.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (it.id === currentId ? ' on' : '');
+      b.textContent = labelFn ? labelFn(it) : it.name;
+      b.onclick = function () {
+        Array.prototype.forEach.call(container.children, function (c) { c.classList.remove('on'); });
+        b.classList.add('on');
+        onPick(it.id);
+      };
+      container.appendChild(b);
+    });
+  }
+
+  function openMake() {
+    draft.minutes = 25;
+    draft.season = state.settings.season;
+    el.rangeMinutes.value = String(draft.minutes);
+    el.draftMinutes.textContent = draft.minutes;
+    buildChips(el.tagsRow, E.TAGS, draft.tag, function (id) { draft.tag = id; });
+    buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) { draft.species = id; });
+    buildChips(el.seasonRow, E.SEASONS, draft.season, function (id) { draft.season = id; });
+    buildChips(el.soundRow, [
+      { id: 'none', name: '安静' },
+      { id: 'rain', name: '雨' },
+      { id: 'wind', name: '风' },
+      { id: 'cafe', name: '咖啡馆' }
+    ], draft.sound, function (id) { draft.sound = id; });
+    openSheet(el.sheetMake);
+  }
+
+  el.rangeMinutes.addEventListener('input', function () {
+    draft.minutes = E.clampMinutes(el.rangeMinutes.value);
+    el.draftMinutes.textContent = draft.minutes;
+  });
+
+  /* ---------------- 专注 ---------------- */
+
+  function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    if (live && live.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (lock) {
+      if (live) live.wakeLock = lock;
+      else lock.release().catch(function () {});
+    }).catch(function () { /* 浏览器拒绝，不阻止专注 */ });
+  }
+
+  function startSession() {
+    var now = Date.now();
+    var s = E.createSession({
+      minutes: draft.minutes,
+      tag: draft.tag,
+      species: draft.species,
+      season: draft.season,
+      mode: state.settings.mode,
+      startedAt: now
+    });
+    // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
+    if (room && room.isHost) {
+      room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed);
+    }
+    if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
+    else A.stop();
+    A.ping('start');
+    closeSheet(el.sheetMake);
+    enterFocus(s);
+  }
+
+  function enterFocus(s, isResume) {
+    var tree = treeFor({ species: s.species, seed: s.seed, season: s.season });
+
+    el.focusTag.textContent = E.tagById(s.tag).name;
+    el.focusSeed.textContent = E.fmtMinutes(s.minutes);
+    el.awayBanner.classList.remove('show');
+    el.focus.classList.add('open');
+
+    var sigEl = document.getElementById('signalRow');
+    var peerEl2 = document.getElementById('focusPeer');
+    if (sigEl) sigEl.style.display = room ? 'flex' : 'none';
+    if (peerEl2) { peerEl2.style.display = room ? 'block' : 'none'; peerEl2.textContent = ''; }
+
+    var mounted = F.mount(el.focusStage, tree, { progress: 0 });
+    el.focusTime.textContent = E.fmtClock(s.minutes * 60000);
+    live = {
+      session: s,
+      awayStart: null,
+      wakeLock: null,
+      paint: mounted.paint,
+      timer: 0,
+      lastSec: -1,
+      finished: false
+    };
+
+    // 立刻落盘：这一局就算被刷新/关掉，下次打开也知道它中断了
+    if (!isResume) {
+      state.sessions.push(s);
+      save();
+    }
+    applySeasonToBody(s.season);
+    requestWakeLock();
+    live.timer = setInterval(loop, 250);   // 用定时器而不是 rAF：后台标签页被节流也不会停
+    loop();
+  }
+
+  function applySeasonToBody(season) {
+    document.body.setAttribute('data-season', season);
+  }
+
+  function loop() {
+    if (!live || live.finished) return;
+    var s = live.session;
+    var now = Date.now();
+
+    var verdict = E.judge(s, {
+      now: now,
+      graceSec: state.settings.graceSec,
+      mode: s.mode,
+      awayStartedAt: live.awayStart
+    });
+    if (verdict === 'failed') { finishLive('failed', 'away'); return; }
+    if (verdict === 'done') { finishLive('done', null); return; }
+
+    var p = E.progress(s, now);
+    live.paint(p);
+
+    // 联机局：报心跳 + 看对方还在不在
+    if (room) {
+      room.tick(p);
+      if (room.peerFound && !room.peerAlive()) {
+        finishLive('failed', 'peer_lost');
+        return;
+      }
+      var peerEl = document.getElementById('focusPeer');
+      if (peerEl) {
+        var alive = room.peerAlive();
+        peerEl.textContent = '● ' + room.peerName + (alive ? ' 也在' : ' 掉线了');
+        peerEl.className = 'focus-peer ' + (alive ? 'alive' : 'lost');
+      }
+    }
+
+    var remain = E.remainingMs(s, now);
+    var sec = Math.ceil(remain / 1000);
+    if (sec !== live.lastSec) {
+      live.lastSec = sec;
+      el.focusTime.textContent = E.fmtClock(remain);
+    }
+  }
+
+  function finishLive(status, reason) {
+    if (!live || live.finished) return;
+    live.finished = true;
+    clearInterval(live.timer);
+
+    var s = live.session;
+    E.finish(s, status, Date.now(), reason);
+
+    if (live.wakeLock) { live.wakeLock.release().catch(function () {}); live.wakeLock = null; }
+
+    var verdict = status === 'done';
+    if (verdict) {
+      live.paint(1);
+      A.ping('done');
+    } else {
+      A.stop();
+    }
+
+    save();
+    A.stop();
+    setTimeout(function () {
+      el.focus.classList.remove('open');
+      live = null;
+      applySeason();
+      renderHome();
+      showResult(s, status);
+    }, verdict ? 420 : 240);
+  }
+
+  function onVisibility() {
+    if (!live || live.finished) return;
+    var strict = live.session.mode === 'strict';
+
+    if (document.hidden) {
+      if (live.awayStart === null) live.awayStart = Date.now();
+      if (strict) {
+        el.awayBanner.classList.add('show');
+        el.awayBanner.textContent = '不在座了。离开超过 ' + state.settings.graceSec + ' 秒这棵树就没了——现在就回来。';
+      }
+    } else {
+      if (live.awayStart !== null) {
+        var away = Date.now() - live.awayStart;
+        live.session.awayMs = (live.session.awayMs || 0) + away;
+        live.session.awayCount = (live.session.awayCount || 0) + 1;
+        live.awayStart = null;
+        if (strict && away > state.settings.graceSec * 1000) {
+          finishLive('failed', 'away');
+          return;
+        }
+      }
+      el.awayBanner.classList.remove('show');
+      requestWakeLock();
+      loop();                                   // 回到前台立刻补一次判定，别等定时器
+    }
+  }
+
+  document.addEventListener('visibilitychange', onVisibility);
+
+  window.addEventListener('pagehide', function () {
+    if (live && !live.finished) {
+      // 不判失败：页面可能只是被系统回收，回来还要接着跑
+      live.session.resumeAt = Date.now();
+      save();
+    }
+  });
+
+  el.btnGiveUp.addEventListener('click', function () {
+    if (!live) return;
+    if (!confirm('现在放下，这棵树就不长了。确定吗？')) return;
+    finishLive('abandoned', 'manual');
+  });
+
+  /* ---------------- 结果 ---------------- */
+
+  function showResult(s, status) {
+    el.resultStage.innerHTML = '';
+    el.resultDetail.innerHTML = '';
+
+    var ok = status === 'done';
+    var tag = E.tagById(s.tag);
+
+    if (ok) {
+      var tree = treeFor(s);
+      var m = F.mount(el.resultStage, tree, { progress: 1 });
+      m.paint(1);
+      el.resultTitle.textContent = '长成了';
+      el.resultDesc.textContent = '这一棵是你的第 ' + E.summary(state.sessions).doneCount + ' 棵树';
+    } else {
+      el.resultTitle.textContent = status === 'abandoned' ? '你把它放下了' : '这棵没长成';
+      el.resultDesc.textContent = status === 'abandoned'
+        ? '自己放的，不丢人。'
+        : '离开太久，树在土里就停住了。这一局记在记录里，林子里不留坑。';
+    }
+
+    var rows = [
+      ['时长', E.fmtMinutes(s.minutes)],
+      ['标签', tag.name],
+      ['结束时间', E.fmtHM(s.endedAt || Date.now())]
+    ];
+    if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
+    el.resultDetail.innerHTML = rows.map(function (r) {
+      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+    }).join('');
+
+    openSheet(el.sheetResult);
+  }
+
+  function showTreeDetail(s) {
+    var tag = E.tagById(s.tag);
+    el.resultStage.innerHTML = '';
+    var m = F.mount(el.resultStage, treeFor(s), { progress: 1 });
+    m.paint(1);
+    el.resultTitle.textContent = E.speciesById(s.species).name;
+    el.resultDesc.textContent = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN');
+    el.resultDetail.innerHTML = [
+      ['时长', E.fmtMinutes(s.minutes)],
+      ['标签', tag.name],
+      ['季节', (E.SEASONS.filter(function (x) { return x.id === s.season; })[0] || {}).name || s.season]
+    ].map(function (r) {
+      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+    }).join('');
+    el.btnAgain.textContent = '再种一棵';
+    openSheet(el.sheetResult);
+  }
+
+  /* ---------------- 设置 ---------------- */
+
+  /* ---------------- 账号 ---------------- */
+
+  function renderAccount() {
+    var A2 = window.TL.account;
+    if (!A2) return;
+    var a = A2.load();
+    if (a) {
+      el.accSetup.style.display = 'none';
+      el.accShow.style.display = 'block';
+      el.accCode.textContent = A2.fmtCode(a.code);
+      el.accMeta.textContent = a.nickname + ' · **** ' + a.phoneTail;
+    } else {
+      el.accSetup.style.display = 'block';
+      el.accShow.style.display = 'none';
+    }
+  }
+
+  if (el.btnAccount) el.btnAccount.addEventListener('click', function () {
+    renderAccount();
+    openSheet(el.sheetAccount);
+  });
+
+  if (el.accCreate) el.accCreate.addEventListener('click', function () {
+    var A2 = window.TL.account;
+    if (!A2) { toast('账号模块没加载'); return; }
+    var phone = el.accPhone.value;
+    if (!A2.looksLikePhone(phone)) { toast('手机号要 11 位、1 开头'); return; }
+    A2.create(phone, el.accNick.value).then(function () {
+      el.accPhone.value = '';
+      el.accNick.value = '';
+      renderAccount();
+      toast('身份码生成好了，记下来');
+    });
+  });
+
+  if (el.accCopy) el.accCopy.addEventListener('click', function () {
+    var A2 = window.TL.account;
+    var a = A2 && A2.load();
+    if (!a) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(a.code).then(function () {
+        toast('身份码已复制');
+      }, function () {
+        toast('复制失败，长按上面的码手动复制');
+      });
+    } else {
+      toast('长按上面的码手动复制');
+    }
+  });
+
+  if (el.accReset) el.accReset.addEventListener('click', function () {
+    if (!confirm('换账号后，原来的身份码就找不回来了。确定？')) return;
+    window.TL.account.clear();
+    renderAccount();
+    toast('已清空，可以重新设置');
+  });
+
+  function renderStats() {
+    var S = window.TL.stats;
+    if (!S) return;
+
+    var sum = S.summary(state.sessions);
+    el.statsSummary.textContent = '最近 7 天共 ' + sum.weekTotal + ' 分钟 · 单日最高 ' + sum.bestDay + ' 分钟';
+
+    var wk = document.getElementById('statsWeek');
+    if (wk && wk.getContext) S.drawWeek(wk.getContext('2d'), sum.days, { accent: accentColor() });
+
+    var ht = document.getElementById('statsHeat');
+    if (ht && ht.getContext) S.drawHeat(ht.getContext('2d'), S.yearHeat(state.sessions), { accent: accentColor() });
+
+    var tg = document.getElementById('statsTags');
+    if (tg && tg.getContext) {
+      var map = S.tagBreakdown(state.sessions);
+      var items = [];
+      for (var i = 0; i < E.TAGS.length; i++) {
+        var t = E.TAGS[i];
+        var m = map[t.id] || 0;
+        if (m > 0) items.push({ name: t.name, min: m, color: t.color });
+      }
+      items.sort(function (a, b) { return b.min - a.min; });
+      S.drawTags(tg.getContext('2d'), null, items);
+    }
+  }
+
+  function accentColor() {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+      return (v || '').trim() || '#3f7d5a';
+    } catch (e) { return '#3f7d5a'; }
+  }
+
+  function openSettings() {
+    el.setGrace.value = String(state.settings.graceSec);
+    el.setVolume.value = String(Math.round(state.settings.volume * 100));
+    el.setVolumeLabel.textContent = Math.round(state.settings.volume * 100) + '%';
+    el.setSeason.value = state.settings.season;
+    el.focusMode.checked = state.settings.soundOn;
+    openSheet(el.sheetSettings);
+  }
+
+  el.setGrace.addEventListener('change', function () {
+    state.settings.graceSec = Number(el.setGrace.value) || E.DEFAULT_GRACE_SEC;
+    save();
+  });
+  el.setVolume.addEventListener('input', function () {
+    var v = Number(el.setVolume.value) / 100;
+    state.settings.volume = v;
+    A.setVolume(v);
+    el.setVolumeLabel.textContent = Math.round(v * 100) + '%';
+  });
+  el.setVolume.addEventListener('change', save);
+  el.setSeason.addEventListener('change', function () {
+    state.settings.season = el.setSeason.value;
+    applySeason();
+    save();
+  });
+  el.focusMode.addEventListener('change', function () {
+    state.settings.soundOn = el.focusMode.checked;
+    if (!el.focusMode.checked) A.stop();
+    save();
+  });
+  el.btnClear.addEventListener('click', function () {
+    if (!confirm('删掉全部记录？树会一起没，删了找不回来。')) return;
+    state.sessions = [];
+    save();
+    renderHome();
+    toast('清空了');
+  });
+
+  /* ---------------- 绑定 ---------------- */
+
+  el.btnStart.addEventListener('click', function () { A.unlock(); openMake(); });
+  el.btnSettings.addEventListener('click', openSettings);
+  el.btnOk.addEventListener('click', startSession);
+  el.sheetMask.addEventListener('click', function () {
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount].forEach(closeSheet);
+    renderHome();
+  });
+  el.btnBackHome.addEventListener('click', function () {
+    el.btnAgain.textContent = '再来一棵';
+    closeSheet(el.sheetResult);
+    renderHome();
+  });
+  el.btnAgain.addEventListener('click', function () {
+    closeSheet(el.sheetResult);
+    A.stop();
+    renderHome();
+    openMake();
+  });
+  el.btnCloseSettings.addEventListener('click', function () { closeSheet(el.sheetSettings); });
+
+  document.querySelectorAll('.sheet [data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { closeSheet(b.closest('.sheet')); });
+  });
+
+  /* ---------------- 启动 ---------------- */
+
+  function boot() {
+    applySeason();
+    A.setVolume(state.settings.volume);
+    // 上次没走完的那一局：没到点就接着跑，到点算长成
+    var running = state.sessions.filter(function (s) { return s.status === 'running'; });
+    if (running.length) {
+      var nowMs = Date.now();
+      var keep = null;
+      for (var ri = 0; ri < running.length; ri++) {
+        var rs = running[ri];
+        if (nowMs < rs.endsAt) {
+          if (!keep) keep = rs;
+        } else {
+          E.finish(rs, 'done', rs.endsAt, null);
+        }
+      }
+      save();
+      if (keep) {
+        setTimeout(function () {
+          el.focus.classList.add('open');
+          enterFocus(keep, true);
+          toast('接着上次那一局');
+        }, 500);
+      }
+    }
+
+    renderHome();
+  }
+
+  /* ---------------- 联机 ---------------- */
+
+  function setRoomStatus(msg) {
+    var e2 = document.getElementById('roomStatus');
+    if (e2) e2.textContent = msg || "";
+  }
+
+  function myName() {
+    var i2 = document.getElementById('roomName');
+    var v = i2 && i2.value.trim();
+    return v || '我';
+  }
+
+  function showRoom(code, isHost) {
+    var box = document.getElementById('hostBox');
+    var shown = document.getElementById('roomCodeShow');
+    if (box) box.style.display = isHost ? 'block' : 'none';
+    if (shown) shown.textContent = code.slice(0, 3) + ' ' + code.slice(3);
+    var lv = document.getElementById('btnLeaveRoom');
+    if (lv) lv.style.display = 'block';
+  }
+
+  // 对方开局了：用同一个起始时刻建会话，两边计时才对得上
+  function onPeerStart(p) {
+    if (live) return;                       // 自己已经在专注，忽略
+    var at = parseInt(p[1], 10);
+    if (!at || isNaN(at)) at = Date.now();
+    var mins = parseInt(p[2], 10);
+    if (!mins || isNaN(mins)) mins = 25;
+    var s = E.createSession({
+      minutes: mins,
+      tag: p[5] || 'study',
+      species: p[3] || 'oak',
+      season: p[4] || state.settings.season,
+      seed: (function () { var v = parseInt(p[6], 10); return isNaN(v) ? null : v; })(),
+      mode: state.settings.mode,
+      startedAt: at
+    });
+    closeSheet(el.sheetRoom);
+    enterFocus(s);
+    toast('对方开局了，跟上');
+  }
+
+  function makeRoom() {
+    var r = new roomApi.Room();
+    r.onLine = function (line) {
+      var p = line.split('|');
+      if (p[0] === 'SIGNAL' && p[1]) { toast(r.peerName + '：' + p[1]); return; }
+      if (p[0] === 'START') { onPeerStart(p); return; }
+    };
+    return r;
+  }
+
+  var btnStats = document.getElementById('btnStats');
+  if (btnStats) btnStats.addEventListener('click', function () {
+    openSheet(el.sheetStats);
+    renderStats();
+  });
+
+  var btnRoom = document.getElementById('btnRoom');
+  if (btnRoom) btnRoom.addEventListener('click', function () {
+    openSheet(document.getElementById('sheetRoom'));
+  });
+
+  var btnHost = document.getElementById('btnHost');
+  if (btnHost) btnHost.addEventListener('click', function () {
+    if (room) { setRoomStatus('已经在房间里了'); return; }
+    var code = roomApi.newCode();
+    setRoomStatus('正在连接公共服务器…');
+    var r = makeRoom();
+    r.host(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), function (ok) {
+      if (!ok) { setRoomStatus('连不上公共服务器，检查网络'); r.close(); return; }
+      room = r;
+      showRoom(code, true);
+      setRoomStatus('房间开好了，把房间码发给对方');
+    });
+  });
+
+  var btnJoin = document.getElementById('btnJoin');
+  if (btnJoin) btnJoin.addEventListener('click', function () {
+    var inp = document.getElementById('joinCode');
+    var code = (inp ? inp.value : '').trim().toUpperCase().replace(/\s/g, '');
+    if (!roomApi.looksLikeCode(code)) {
+      setRoomStatus('房间码是 6 位字母数字');
+      toast('房间码是 6 位字母数字');
+      return;
+    }
+    setRoomStatus('正在找这间房…');
+    var r = makeRoom();
+    r.onPeerJoin = function (name) {
+      showRoom(code, false);
+      setRoomStatus('进去了：' + name);
+    };
+    r.join(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), 12000, function (ok, err) {
+      if (!ok) {
+        setRoomStatus(err || '没人应答');
+        toast(err || '没人应答');
+        r.close();
+        return;
+      }
+      room = r;
+      showRoom(code, false);
+      setRoomStatus('进去了：' + r.peerName);
+    });
+  });
+
+  var btnLeave = document.getElementById('btnLeaveRoom');
+  if (btnLeave) btnLeave.addEventListener('click', function () {
+    if (room) { room.close(); room = null; }
+    var box = document.getElementById('hostBox');
+    if (box) box.style.display = 'none';
+    var lv = document.getElementById('btnLeaveRoom');
+    if (lv) lv.style.display = 'none';
+    setRoomStatus('已离开房间');
+  });
+
+  var sigRow = document.getElementById('signalRow');
+  if (sigRow) sigRow.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-sig]');
+    if (!b) return;
+    if (room) room.send('SIGNAL', b.getAttribute('data-sig'));
+    toast('已发送：' + b.getAttribute('data-sig'));
+  });
+  boot();
+})();
+
+

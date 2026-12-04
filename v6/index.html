@@ -1,0 +1,309 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e6efe3">
+<title>同林</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="同林">
+<link rel="stylesheet" href="src/style.css?v=5">
+</head>
+<body data-season="summer">
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">同林<small>一起种一棵</small></div>
+    <button class="icon-btn" id="btnAccount" aria-label="账号">👤</button>
+    <button class="icon-btn" id="btnSettings" aria-label="设置">⚙</button>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><b id="statStreak">0</b><span>连续天数</span></div>
+    <div class="stat"><b id="statToday">0</b><span>今日分钟</span></div>
+    <div class="stat"><b id="statCount">0</b><span>一共长成</span></div>
+  </section>
+
+  <section class="forest-wrap">
+    <div class="forest-head" id="forestHead">还没有树</div>
+    <div class="forest-grid" id="forestGrid"></div>
+    <div class="empty-forest" id="forestEmpty">
+      <span class="seed">◦</span>
+      这里还空着。<br>
+      种下第一棵，它会一直留在这。
+    </div>
+  </section>
+
+</div>
+
+<div class="cta-bar">
+  <button class="cta" id="btnStart">开始专注</button>
+  <button class="cta ghost-cta" id="btnRoom">一起种</button>
+  <button class="cta ghost-cta" id="btnStats">统计</button>
+</div>
+
+<!-- 遮罩 -->
+<div class="sheet-mask" id="sheetMask"></div>
+
+<!-- 开种 -->
+<div class="sheet" id="sheetMake">
+  <div class="sheet-handle"></div>
+  <h2>开一局</h2>
+  <div class="sub">这一局里离开页面超过容忍时间，树就长不成。</div>
+
+  <div class="field">
+    <div class="field-label"><span>多久</span><em id="draftMinutesLabel">分钟</em></div>
+    <div class="duration-big"><span id="draftMinutes">25</span><small>分钟</small></div>
+    <input type="range" id="rangeMinutes" min="5" max="120" step="5" value="25" aria-label="专注时长">
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>做什么</span></div>
+    <div class="chips" id="tagsRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>种什么</span></div>
+    <div class="chips" id="speciesRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>季节</span></div>
+    <div class="chips" id="seasonRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>背景声</span></div>
+    <div class="chips" id="soundRow"></div>
+  </div>
+
+  <button class="wide" id="btnOk">种下</button>
+</div>
+
+<!-- 结果 / 树详情 -->
+<div class="sheet result-sheet" id="sheetResult">
+  <div class="sheet-handle"></div>
+  <div id="resultStage"></div>
+  <div class="result-title" id="resultTitle"></div>
+  <div class="result-desc" id="resultDesc"></div>
+  <div class="detail-list" id="resultDetail"></div>
+  <button class="wide" id="btnAgain">再来一棵</button>
+  <div style="height:10px"></div>
+  <button class="wide ghost" id="btnBackHome" data-close>回林子</button>
+</div>
+
+<!-- 联机 -->
+<div class="sheet" id="sheetRoom">
+  <div class="sheet-handle"></div>
+  <h2>一起种</h2>
+  <div class="sub">两个人进同一间房，共养一棵树。谁掉线超过 12 秒，这棵一起废。</div>
+
+  <div class="field">
+    <div class="field-label"><span>你的名字</span></div>
+    <input id="roomName" type="text" maxlength="12" placeholder="随便写一个"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px">
+  </div>
+
+  <button class="wide" id="btnHost">建一间房</button>
+
+  <div id="hostBox" style="display:none;margin-top:14px">
+    <div class="field-label"><span>房间码</span></div>
+    <div id="roomCodeShow" style="font-size:30px;letter-spacing:6px;font-weight:700;text-align:center;padding:12px 0"></div>
+    <div class="sub" style="text-align:center">把这个码发给对方，让他填进下面</div>
+  </div>
+
+  <div class="field" style="margin-top:18px">
+    <div class="field-label"><span>进别人的房</span></div>
+    <input id="joinCode" type="text" maxlength="8" placeholder="6 位房间码，比如 QWE234"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px;text-transform:uppercase">
+    <div style="height:10px"></div>
+    <button class="wide" id="btnJoin">进去</button>
+  </div>
+
+  <div id="roomStatus" class="sub" style="text-align:center;margin-top:12px"></div>
+  <div style="height:10px"></div>
+  <button class="wide ghost" id="btnLeaveRoom" style="display:none">离开房间</button>
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
+</div>
+
+<!-- 账号 -->
+<div class="sheet" id="sheetAccount">
+  <div class="sheet-handle"></div>
+  <h2>我的账号</h2>
+
+  <div id="accSetup">
+    <div class="sub">输入手机号生成身份码。号码只存哈希不存明文；身份码要记好，丢了找不回。</div>
+
+    <div class="field">
+      <div class="field-label"><span>手机号</span></div>
+      <input id="accPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"
+        style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px">
+    </div>
+
+    <div class="field">
+      <div class="field-label"><span>昵称（可选）</span></div>
+      <input id="accNick" type="text" maxlength="12" placeholder="别人看到的名字"
+        style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px">
+    </div>
+
+    <button class="wide" id="accCreate">生成身份码</button>
+    <div style="height:10px"></div>
+    <button class="wide ghost" data-close>收起</button>
+  </div>
+
+  <div id="accShow" style="display:none">
+    <div class="field-label"><span>我的身份码</span></div>
+    <div id="accCode" style="font-size:28px;letter-spacing:4px;font-weight:700;text-align:center;padding:14px 0"></div>
+    <button class="wide ghost" id="accCopy">复制身份码</button>
+    <div class="sub" id="accMeta" style="text-align:center;margin-top:12px"></div>
+    <div style="height:14px"></div>
+    <button class="wide ghost" data-close>收起</button>
+    <div style="height:10px"></div>
+    <button class="wide danger" id="accReset">换一个账号</button>
+  </div>
+</div>
+
+<!-- 统计 -->
+<div class="sheet" id="sheetStats">
+  <div class="sheet-handle"></div>
+  <h2>统计</h2>
+  <div class="sub" id="statsSummary">—</div>
+
+  <div class="stats-block">
+    <div class="stats-label">最近 7 天</div>
+    <canvas id="statsWeek" width="340" height="150"></canvas>
+  </div>
+
+  <div class="stats-block">
+    <div class="stats-label">最近一年</div>
+    <canvas id="statsHeat" width="340" height="86"></canvas>
+  </div>
+
+  <div class="stats-block">
+    <div class="stats-label">按标签</div>
+    <canvas id="statsTags" width="340" height="130"></canvas>
+  </div>
+
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
+</div>
+
+<!-- 设置 -->
+<div class="sheet" id="sheetSettings">
+  <div class="sheet-handle"></div>
+  <h2>设置</h2>
+  <div class="sub">判定口径只管单人模式；联机时由房主统一。</div>
+
+  <div class="setting-row">
+    <div>
+      <div class="label">离开容忍</div>
+      <div class="desc">页面被切走多久算放弃。手机锁屏也算离开。</div>
+    </div>
+    <select id="setGrace" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#fff">
+      <option value="30">30 秒</option>
+      <option value="60">60 秒</option>
+      <option value="90">90 秒</option>
+      <option value="120">120 秒</option>
+    </select>
+  </div>
+
+  <div class="setting-row">
+    <div>
+      <div class="label">背景声音量</div>
+      <div class="desc">雨 / 风 / 咖啡馆，全部是现场合成，不含音频文件。</div>
+    </div>
+    <span id="setVolumeLabel" style="font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-faint)">60%</span>
+  </div>
+  <div style="padding:6px 0 12px">
+    <input type="range" id="setVolume" min="0" max="100" step="1" value="60" aria-label="音量">
+  </div>
+
+  <div class="setting-row">
+    <div>
+      <div class="label">专注时播放背景声</div>
+      <div class="desc">关掉就完全静音。</div>
+    </div>
+    <input type="checkbox" id="focusMode" style="width:20px;height:20px;accent-color:var(--accent)">
+  </div>
+
+  <div class="setting-row">
+    <div>
+      <div class="label">默认季节</div>
+      <div class="desc">主页与林子的色调。</div>
+    </div>
+    <select id="setSeason" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#fff">
+      <option value="spring">春</option>
+      <option value="summer">夏</option>
+      <option value="autumn">秋</option>
+      <option value="winter">冬</option>
+    </select>
+  </div>
+
+  <div style="height:16px"></div>
+  <button class="wide danger" id="btnClear">清空全部记录</button>
+  <div style="height:10px"></div>
+  <button class="wide ghost" id="btnCloseSettings" data-close>收起</button>
+
+  <p class="hint" style="margin-top:18px">
+    浏览器能做的就到这里：它只能知道页面还在不在，不能拦你切走、也不能看你在别的窗口干什么。
+    手机锁屏后系统会挂起页面，所以"锁屏摊着"不成立——屏幕保持亮着才算在座。
+  </p>
+</div>
+
+<!-- 专注中 -->
+<div class="focus" id="focus">
+  <div class="focus-top">
+    <span id="focusTag">学习</span>
+    <span id="focusMeta">专注中</span>
+  </div>
+
+  <div class="focus-stage" id="focusStage"></div>
+
+  <div class="focus-time" id="focusTime">25:00</div>
+
+  <div class="focus-meta">
+    <span class="pill" id="focusSeed">25 分钟</span>
+  </div>
+
+  <div class="away-banner" id="awayBanner"></div>
+
+  <div class="focus-peer" id="focusPeer"></div>
+
+  <div class="signal-row" id="signalRow">
+    <button data-sig="还在">还在</button>
+    <button data-sig="撑住">撑住</button>
+    <button data-sig="快到了">快到了</button>
+  </div>
+
+  <div class="focus-actions">
+    <button class="give-up" id="btnGiveUp">不种了</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="src/mqtt-ws.js?v=5"></script>
+<script src="src/room.js?v=5"></script>
+<script src="src/engine.js?v=5"></script>
+<script src="src/forest.js?v=5"></script>
+<script src="src/audio.js?v=5"></script>
+<script src="src/account.js?v=5"></script>
+<script src="src/stats.js?v=5"></script>
+<script src="src/app.js?v=5"></script>
+<script>
+  // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('service-worker.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
+
+
