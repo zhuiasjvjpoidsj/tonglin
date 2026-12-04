@@ -1,12 +1,13 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-next-v1'; // 独立命名：别和根目录那版的 tonglin-v2 抢同一个 cache
+const CACHE = 'tonglin-next-v2'; // 独立命名，别和根目录那版抢缓存
 const FILES = [
   './',
   './index.html',
   './src/style.css',
   './src/mqtt-ws.js',
   './src/room.js',
+  './src/stats.js',
   './src/app.js',
   './src/engine.js',
   './src/forest.js',
@@ -31,7 +32,6 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
-        // 只清理本目录这一支的旧版本，根目录那版的缓存留给旧版用
         return k.indexOf('tonglin-next-') === 0 && k !== CACHE;
       }).map(function (k) {
         return caches.delete(k);

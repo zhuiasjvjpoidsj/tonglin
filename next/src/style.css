@@ -557,3 +557,19 @@ input[type="range"]::-webkit-slider-thumb {
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* ---- 统计页 ---- */
+.stats-block { margin-top: 16px; }
+.stats-label {
+  font-size: 12px;
+  color: var(--ink-faint, rgba(0,0,0,0.45));
+  margin-bottom: 8px;
+  letter-spacing: 0.04em;
+}
+.stats-block canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.55);
+}

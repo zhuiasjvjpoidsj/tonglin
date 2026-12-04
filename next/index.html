@@ -41,7 +41,8 @@
 
 <div class="cta-bar">
   <button class="cta" id="btnStart">开始专注</button>
-<button class="cta ghost-cta" id="btnRoom">一起种</button>
+  <button class="cta ghost-cta" id="btnRoom">一起种</button>
+  <button class="cta ghost-cta" id="btnStats">统计</button>
 </div>
 
 <!-- 遮罩 -->
@@ -125,6 +126,31 @@
   <div id="roomStatus" class="sub" style="text-align:center;margin-top:12px"></div>
   <div style="height:10px"></div>
   <button class="wide ghost" id="btnLeaveRoom" style="display:none">离开房间</button>
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
+</div>
+
+<!-- 统计 -->
+<div class="sheet" id="sheetStats">
+  <div class="sheet-handle"></div>
+  <h2>统计</h2>
+  <div class="sub" id="statsSummary">—</div>
+
+  <div class="stats-block">
+    <div class="stats-label">最近 7 天</div>
+    <canvas id="statsWeek" width="340" height="150"></canvas>
+  </div>
+
+  <div class="stats-block">
+    <div class="stats-label">最近一年</div>
+    <canvas id="statsHeat" width="340" height="86"></canvas>
+  </div>
+
+  <div class="stats-block">
+    <div class="stats-label">按标签</div>
+    <canvas id="statsTags" width="340" height="130"></canvas>
+  </div>
+
   <div style="height:10px"></div>
   <button class="wide ghost" data-close>收起</button>
 </div>
@@ -228,6 +254,7 @@
 <script src="src/engine.js"></script>
 <script src="src/forest.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/stats.js"></script>
 <script src="src/app.js"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用

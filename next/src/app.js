@@ -77,7 +77,7 @@
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
-    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode']
+    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary']
     .forEach(function (id) { el[id] = document.getElementById(id); });
 
   /* ---------------- 工具 ---------------- */
@@ -430,6 +430,40 @@
 
   /* ---------------- 设置 ---------------- */
 
+  function renderStats() {
+    var S = window.TL.stats;
+    if (!S) return;
+
+    var sum = S.summary(state.sessions);
+    el.statsSummary.textContent = '最近 7 天共 ' + sum.weekTotal + ' 分钟 · 单日最高 ' + sum.bestDay + ' 分钟';
+
+    var wk = document.getElementById('statsWeek');
+    if (wk && wk.getContext) S.drawWeek(wk.getContext('2d'), sum.days, { accent: accentColor() });
+
+    var ht = document.getElementById('statsHeat');
+    if (ht && ht.getContext) S.drawHeat(ht.getContext('2d'), S.yearHeat(state.sessions), { accent: accentColor() });
+
+    var tg = document.getElementById('statsTags');
+    if (tg && tg.getContext) {
+      var map = S.tagBreakdown(state.sessions);
+      var items = [];
+      for (var i = 0; i < E.TAGS.length; i++) {
+        var t = E.TAGS[i];
+        var m = map[t.id] || 0;
+        if (m > 0) items.push({ name: t.name, min: m, color: t.color });
+      }
+      items.sort(function (a, b) { return b.min - a.min; });
+      S.drawTags(tg.getContext('2d'), null, items);
+    }
+  }
+
+  function accentColor() {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+      return (v || '').trim() || '#3f7d5a';
+    } catch (e) { return '#3f7d5a'; }
+  }
+
   function openSettings() {
     el.setGrace.value = String(state.settings.graceSec);
     el.setVolume.value = String(Math.round(state.settings.volume * 100));
@@ -474,7 +508,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
@@ -555,6 +589,12 @@
     };
     return r;
   }
+
+  var btnStats = document.getElementById('btnStats');
+  if (btnStats) btnStats.addEventListener('click', function () {
+    openSheet(el.sheetStats);
+    renderStats();
+  });
 
   var btnRoom = document.getElementById('btnRoom');
   if (btnRoom) btnRoom.addEventListener('click', function () {
