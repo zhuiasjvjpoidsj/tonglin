@@ -41,6 +41,7 @@
 
 <div class="cta-bar">
   <button class="cta" id="btnStart">开始专注</button>
+<button class="cta ghost-cta" id="btnRoom">一起种</button>
 </div>
 
 <!-- 遮罩 -->
@@ -91,6 +92,41 @@
   <button class="wide" id="btnAgain">再来一棵</button>
   <div style="height:10px"></div>
   <button class="wide ghost" id="btnBackHome" data-close>回林子</button>
+</div>
+
+<!-- 联机 -->
+<div class="sheet" id="sheetRoom">
+  <div class="sheet-handle"></div>
+  <h2>一起种</h2>
+  <div class="sub">两个人进同一间房，共养一棵树。谁掉线超过 12 秒，这棵一起废。</div>
+
+  <div class="field">
+    <div class="field-label"><span>你的名字</span></div>
+    <input id="roomName" type="text" maxlength="12" placeholder="随便写一个"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px">
+  </div>
+
+  <button class="wide" id="btnHost">建一间房</button>
+
+  <div id="hostBox" style="display:none;margin-top:14px">
+    <div class="field-label"><span>房间码</span></div>
+    <div id="roomCodeShow" style="font-size:30px;letter-spacing:6px;font-weight:700;text-align:center;padding:12px 0"></div>
+    <div class="sub" style="text-align:center">把这个码发给对方，让他填进下面</div>
+  </div>
+
+  <div class="field" style="margin-top:18px">
+    <div class="field-label"><span>进别人的房</span></div>
+    <input id="joinCode" type="text" maxlength="8" placeholder="6 位房间码，比如 QWE234"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);font-size:15px;text-transform:uppercase">
+    <div style="height:10px"></div>
+    <button class="wide" id="btnJoin">进去</button>
+  </div>
+
+  <div id="roomStatus" class="sub" style="text-align:center;margin-top:12px"></div>
+  <div style="height:10px"></div>
+  <button class="wide ghost" id="btnLeaveRoom" style="display:none">离开房间</button>
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
 </div>
 
 <!-- 设置 -->
@@ -172,6 +208,14 @@
 
   <div class="away-banner" id="awayBanner"></div>
 
+  <div class="focus-peer" id="focusPeer"></div>
+
+  <div class="signal-row" id="signalRow">
+    <button data-sig="还在">还在</button>
+    <button data-sig="撑住">撑住</button>
+    <button data-sig="快到了">快到了</button>
+  </div>
+
   <div class="focus-actions">
     <button class="give-up" id="btnGiveUp">不种了</button>
   </div>
@@ -179,6 +223,8 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="src/mqtt-ws.js"></script>
+<script src="src/room.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/forest.js"></script>
 <script src="src/audio.js"></script>
@@ -193,4 +239,5 @@
 </script>
 </body>
 </html>
+
 

@@ -1,4 +1,4 @@
-/* 同林 · app.js —— 界面与状态。逻辑判断全部委托给 engine。 */
+﻿/* 同林 · app.js —— 界面与状态。逻辑判断全部委托给 engine。 */
 (function () {
   'use strict';
 
@@ -21,6 +21,8 @@
     sound: 'rain'
   };
   var live = null;
+  var roomApi = window.TL.room;
+  var room = null;            // 联机房间；单人时为 null
   var treeCache = {};
   var toastTimer = null;
 
@@ -229,6 +231,11 @@
     el.awayBanner.classList.remove('show');
     el.focus.classList.add('open');
 
+    var sigEl = document.getElementById('signalRow');
+    var peerEl2 = document.getElementById('focusPeer');
+    if (sigEl) sigEl.style.display = room ? 'flex' : 'none';
+    if (peerEl2) { peerEl2.style.display = room ? 'block' : 'none'; peerEl2.textContent = ''; }
+
     var mounted = F.mount(el.focusStage, tree, { progress: 0 });
     el.focusTime.textContent = E.fmtClock(s.minutes * 60000);
     live = {
@@ -271,6 +278,21 @@
 
     var p = E.progress(s, now);
     live.paint(p);
+
+    // 联机局：报心跳 + 看对方还在不在
+    if (room) {
+      room.tick(p);
+      if (room.peerFound && !room.peerAlive()) {
+        finishLive('failed', 'peer_lost');
+        return;
+      }
+      var peerEl = document.getElementById('focusPeer');
+      if (peerEl) {
+        var alive = room.peerAlive();
+        peerEl.textContent = '● ' + room.peerName + (alive ? ' 也在' : ' 掉线了');
+        peerEl.className = 'focus-peer ' + (alive ? 'alive' : 'lost');
+      }
+    }
 
     var remain = E.remainingMs(s, now);
     var sec = Math.ceil(remain / 1000);
@@ -486,5 +508,92 @@
     renderHome();
   }
 
+  /* ---------------- 联机 ---------------- */
+
+  function setRoomStatus(msg) {
+    var e2 = document.getElementById('roomStatus');
+    if (e2) e2.textContent = msg || "";
+  }
+
+  function myName() {
+    var i2 = document.getElementById('roomName');
+    var v = i2 && i2.value.trim();
+    return v || '我';
+  }
+
+  function showRoom(code, isHost) {
+    var box = document.getElementById('hostBox');
+    var shown = document.getElementById('roomCodeShow');
+    if (box) box.style.display = isHost ? 'block' : 'none';
+    if (shown) shown.textContent = code.slice(0, 3) + ' ' + code.slice(3);
+    var lv = document.getElementById('btnLeaveRoom');
+    if (lv) lv.style.display = 'block';
+  }
+
+  function makeRoom() {
+    var r = new roomApi.Room();
+    r.onLine = function (line) {
+      var p = line.split('|');
+      if (p[0] === 'SIGNAL' && p[1]) toast(r.peerName + '：' + p[1]);
+    };
+    return r;
+  }
+
+  var btnRoom = document.getElementById('btnRoom');
+  if (btnRoom) btnRoom.addEventListener('click', function () {
+    openSheet(document.getElementById('sheetRoom'));
+  });
+
+  var btnHost = document.getElementById('btnHost');
+  if (btnHost) btnHost.addEventListener('click', function () {
+    if (room) { setRoomStatus('已经在房间里了'); return; }
+    var code = roomApi.newCode();
+    setRoomStatus('正在连接公共服务器…');
+    var r = makeRoom();
+    r.host(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), function (ok) {
+      if (!ok) { setRoomStatus('连不上公共服务器，检查网络'); r.close(); return; }
+      room = r;
+      showRoom(code, true);
+      setRoomStatus('房间开好了，把房间码发给对方');
+    });
+  });
+
+  var btnJoin = document.getElementById('btnJoin');
+  if (btnJoin) btnJoin.addEventListener('click', function () {
+    var inp = document.getElementById('joinCode');
+    var code = (inp ? inp.value : '').trim().toUpperCase().replace(/\\s/g, '');
+    if (!roomApi.looksLikeCode(code)) { setRoomStatus('房间码是 6 位字母数字'); return; }
+    setRoomStatus('正在找这间房…');
+    var r = makeRoom();
+    r.onPeerJoin = function (name) {
+      showRoom(code, false);
+      setRoomStatus('进去了：' + name);
+    };
+    r.join(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), 12000, function (ok, err) {
+      if (!ok) { setRoomStatus(err || '没人应答'); r.close(); return; }
+      room = r;
+      showRoom(code, false);
+      setRoomStatus('进去了：' + r.peerName);
+    });
+  });
+
+  var btnLeave = document.getElementById('btnLeaveRoom');
+  if (btnLeave) btnLeave.addEventListener('click', function () {
+    if (room) { room.close(); room = null; }
+    var box = document.getElementById('hostBox');
+    if (box) box.style.display = 'none';
+    var lv = document.getElementById('btnLeaveRoom');
+    if (lv) lv.style.display = 'none';
+    setRoomStatus('已离开房间');
+  });
+
+  var sigRow = document.getElementById('signalRow');
+  if (sigRow) sigRow.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-sig]');
+    if (!b) return;
+    if (room) room.send('SIGNAL', b.getAttribute('data-sig'));
+    toast('已发送：' + b.getAttribute('data-sig'));
+  });
   boot();
 })();
+
