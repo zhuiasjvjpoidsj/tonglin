@@ -78,6 +78,20 @@
 
   /* ---------------- 绘制 ---------------- */
 
+  // 按屏幕像素比设置 canvas，避免被 CSS 拉大后糊掉。
+  // 返回 2D 上下文和「逻辑宽高」（CSS 像素），绘制都用逻辑尺寸。
+  function fitCanvas(cv, aspect) {
+    var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    var cssW = cv.clientWidth || cv.parentNode.clientWidth || 340;
+    var cssH = Math.round(cssW * aspect);
+    cv.style.height = cssH + 'px';
+    cv.width = Math.round(cssW * dpr);
+    cv.height = Math.round(cssH * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: cssW, h: cssH };
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     if (h < r * 2) r = h / 2;
     ctx.beginPath();
@@ -90,9 +104,8 @@
   }
 
   // 周柱状图。返回绘制用的几何信息，方便点击命中（暂不用）
-  function drawWeek(ctx, days, opts) {
+  function drawWeek(ctx, W, H, days, opts) {
     opts = opts || {};
-    var W = ctx.canvas.width, H = ctx.canvas.height;
     var padL = 34, padR = 8, padT = 26, padB = 26;
     var bw = (W - padL - padR) / days.length;
     var maxMin = 1;
@@ -141,9 +154,8 @@
   }
 
   // 一年热力图：7 行 × 52 列
-  function drawHeat(ctx, data, opts) {
+  function drawHeat(ctx, W, H, data, opts) {
     opts = opts || {};
-    var W = ctx.canvas.width, H = ctx.canvas.height;
     var padL = 6, padT = 6, padB = 6;
     var cols = 52, rows = 7;
     var cell = Math.min((W - padL * 2) / cols, (H - padT - padB) / rows);
@@ -171,8 +183,7 @@
   }
 
   // 标签分布：横条
-  function drawTags(ctx, tags, items) {
-    var W = ctx.canvas.width, H = ctx.canvas.height;
+  function drawTags(ctx, W, H, items) {
     ctx.clearRect(0, 0, W, H);
     var total = 0;
     items.forEach(function (it) { total += it.min; });
@@ -212,6 +223,7 @@
     yearHeat: yearHeat,
     tagBreakdown: tagBreakdown,
     summary: summary,
+    fitCanvas: fitCanvas,
     drawWeek: drawWeek,
     drawHeat: drawHeat,
     drawTags: drawTags

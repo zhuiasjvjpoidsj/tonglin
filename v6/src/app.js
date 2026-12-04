@@ -502,10 +502,16 @@
     el.statsSummary.textContent = '最近 7 天共 ' + sum.weekTotal + ' 分钟 · 单日最高 ' + sum.bestDay + ' 分钟';
 
     var wk = document.getElementById('statsWeek');
-    if (wk && wk.getContext) S.drawWeek(wk.getContext('2d'), sum.days, { accent: accentColor() });
+    if (wk && wk.getContext) {
+      var a1 = S.fitCanvas(wk, 150 / 340);
+      S.drawWeek(a1.ctx, a1.w, a1.h, sum.days, { accent: accentColor() });
+    }
 
     var ht = document.getElementById('statsHeat');
-    if (ht && ht.getContext) S.drawHeat(ht.getContext('2d'), S.yearHeat(state.sessions), { accent: accentColor() });
+    if (ht && ht.getContext) {
+      var a2 = S.fitCanvas(ht, 86 / 340);
+      S.drawHeat(a2.ctx, a2.w, a2.h, S.yearHeat(state.sessions), { accent: accentColor() });
+    }
 
     var tg = document.getElementById('statsTags');
     if (tg && tg.getContext) {
@@ -517,7 +523,8 @@
         if (m > 0) items.push({ name: t.name, min: m, color: t.color });
       }
       items.sort(function (a, b) { return b.min - a.min; });
-      S.drawTags(tg.getContext('2d'), null, items);
+      var a3 = S.fitCanvas(tg, 130 / 340);
+      S.drawTags(a3.ctx, a3.w, a3.h, items);
     }
   }
 
