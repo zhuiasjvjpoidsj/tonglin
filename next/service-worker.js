@@ -1,6 +1,6 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-next-v4';
+const CACHE = 'tonglin-next-v5';
 const FILES = [
   './',
   './index.html',
@@ -45,6 +45,26 @@ self.addEventListener('activate', function (e) {
 
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+
+  // 页面本身走网络优先：这样改了 index.html 能立刻生效，
+  // 缓存只作断网兜底。之前缓存优先导致更新永远到不了用户眼前。
+  var isDoc = e.request.mode === 'navigate' ||
+    (e.request.headers.get('accept') || '').indexOf('text/html') >= 0;
+  if (isDoc) {
+    e.respondWith(
+      fetch(e.request).then(function (res) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+        return res;
+      }).catch(function () {
+        return caches.match(e.request).then(function (hit) {
+          return hit || caches.match('./index.html');
+        });
+      })
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(e.request).then(function (hit) {
       if (hit) return hit;
