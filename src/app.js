@@ -1,0 +1,490 @@
+/* 同林 · app.js —— 界面与状态。逻辑判断全部委托给 engine。 */
+(function () {
+  'use strict';
+
+  var E = window.TL.engine;
+  var F = window.TL.forest;
+  var A = window.TL.audio;
+
+  var STORE_KEY = 'tonglin.v1';
+  var MAX_SESSIONS = 500;
+  var HOME_TREE_LIMIT = 36;
+
+  /* ---------------- 状态 ---------------- */
+
+  var state = load();
+  var draft = {
+    minutes: 25,
+    tag: 'study',
+    species: 'oak',
+    season: state.settings.season || 'summer',
+    sound: 'rain'
+  };
+  var live = null;
+  var treeCache = {};
+  var toastTimer = null;
+
+  function defaults() {
+    return {
+      v: 1,
+      settings: {
+        graceSec: E.DEFAULT_GRACE_SEC,
+        mode: 'loose',
+        season: 'summer',
+        volume: 0.6,
+        muted: false,
+        soundOn: true,
+        nickname: ''
+      },
+      sessions: []
+    };
+  }
+
+  function load() {
+    var d = defaults();
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return d;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return d;
+      d.settings = Object.assign(d.settings, parsed.settings || {});
+      d.sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+    } catch (e) {
+      return defaults();
+    }
+    return d;
+  }
+
+  function save() {
+    if (state.sessions.length > MAX_SESSIONS) {
+      state.sessions = state.sessions.slice(-MAX_SESSIONS);
+    }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('存不进去了：浏览器本地空间满了或被禁用');
+    }
+  }
+
+  /* ---------------- DOM ---------------- */
+
+  var el = {};
+  ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
+    'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
+    'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
+    'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
+    'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
+    'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
+    'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode']
+    .forEach(function (id) { el[id] = document.getElementById(id); });
+
+  /* ---------------- 工具 ---------------- */
+
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove('show'); }, 2600);
+  }
+
+  function treeFor(s) {
+    var key = s.species + '|' + s.seed + '|' + s.season;
+    if (!treeCache[key]) {
+      treeCache[key] = F.buildTree(s.species, s.seed, s.season);
+    }
+    return treeCache[key];
+  }
+
+  function applySeason() {
+    document.body.setAttribute('data-season', state.settings.season);
+  }
+
+  /* ---------------- 主页 ---------------- */
+
+  function renderHome() {
+    var sum = E.summary(state.sessions, Date.now());
+    el.statStreak.textContent = sum.streak;
+    el.statToday.textContent = sum.todayMin;
+    el.statCount.textContent = sum.doneCount;
+
+    var done = state.sessions
+      .filter(function (s) { return s.status === 'done'; })
+      .sort(function (a, b) { return (b.endedAt || 0) - (a.endedAt || 0); })
+      .slice(0, HOME_TREE_LIMIT);
+
+    el.forestGrid.innerHTML = '';
+
+    if (!done.length) {
+      el.forestEmpty.style.display = 'block';
+      el.forestHead.textContent = '还没有树';
+      return;
+    }
+
+    el.forestEmpty.style.display = 'none';
+    el.forestHead.textContent = '最近 ' + done.length + ' 棵 · 从新到旧';
+
+    var html = [];
+    for (var i = 0; i < done.length; i++) {
+      var s = done[i];
+      var tag = E.tagById(s.tag);
+      var title = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN', {
+        month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      }) + ' · ' + E.fmtMinutes(s.minutes) + ' · ' + tag.name;
+      html.push('<button class="tree-cell" data-id="' + s.id + '" title="' +
+        title.replace(/"/g, '&quot;') + '">' +
+        F.markup(treeFor(s), 1) +
+        '<span class="dot" style="background:' + tag.color + '"></span></button>');
+    }
+    el.forestGrid.innerHTML = html.join('');
+  }
+
+  el.forestGrid.addEventListener('click', function (ev) {
+    var cell = ev.target.closest('.tree-cell');
+    if (!cell) return;
+    var id = cell.getAttribute('data-id');
+    var s = state.sessions.filter(function (x) { return x.id === id; })[0];
+    if (s) showTreeDetail(s);
+  });
+
+  /* ---------------- 开种面板 ---------------- */
+
+  function openSheet(node) {
+    node.classList.add('open');
+    el.sheetMask.classList.add('open');
+  }
+  function closeSheet(node) {
+    node.classList.remove('open');
+    el.sheetMask.classList.remove('open');
+  }
+
+  function buildChips(container, items, currentId, onPick, labelFn) {
+    container.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (it.id === currentId ? ' on' : '');
+      b.textContent = labelFn ? labelFn(it) : it.name;
+      b.onclick = function () {
+        Array.prototype.forEach.call(container.children, function (c) { c.classList.remove('on'); });
+        b.classList.add('on');
+        onPick(it.id);
+      };
+      container.appendChild(b);
+    });
+  }
+
+  function openMake() {
+    draft.minutes = 25;
+    draft.season = state.settings.season;
+    el.rangeMinutes.value = String(draft.minutes);
+    el.draftMinutes.textContent = draft.minutes;
+    buildChips(el.tagsRow, E.TAGS, draft.tag, function (id) { draft.tag = id; });
+    buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) { draft.species = id; });
+    buildChips(el.seasonRow, E.SEASONS, draft.season, function (id) { draft.season = id; });
+    buildChips(el.soundRow, [
+      { id: 'none', name: '安静' },
+      { id: 'rain', name: '雨' },
+      { id: 'wind', name: '风' },
+      { id: 'cafe', name: '咖啡馆' }
+    ], draft.sound, function (id) { draft.sound = id; });
+    openSheet(el.sheetMake);
+  }
+
+  el.rangeMinutes.addEventListener('input', function () {
+    draft.minutes = E.clampMinutes(el.rangeMinutes.value);
+    el.draftMinutes.textContent = draft.minutes;
+  });
+
+  /* ---------------- 专注 ---------------- */
+
+  function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    if (live && live.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (lock) {
+      if (live) live.wakeLock = lock;
+      else lock.release().catch(function () {});
+    }).catch(function () { /* 浏览器拒绝，不阻止专注 */ });
+  }
+
+  function startSession() {
+    var s = E.createSession({
+      minutes: draft.minutes,
+      tag: draft.tag,
+      species: draft.species,
+      season: draft.season,
+      mode: state.settings.mode,
+      startedAt: Date.now()
+    });
+    if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
+    else A.stop();
+    A.ping('start');
+    closeSheet(el.sheetMake);
+    enterFocus(s);
+  }
+
+  function enterFocus(s) {
+    var tree = treeFor({ species: s.species, seed: s.seed, season: s.season });
+
+    el.focusTag.textContent = E.tagById(s.tag).name;
+    el.focusSeed.textContent = E.fmtMinutes(s.minutes);
+    el.awayBanner.classList.remove('show');
+    el.focus.classList.add('open');
+
+    var mounted = F.mount(el.focusStage, tree, { progress: 0 });
+    el.focusTime.textContent = E.fmtClock(s.minutes * 60000);
+    live = {
+      session: s,
+      awayStart: null,
+      wakeLock: null,
+      paint: mounted.paint,
+      timer: 0,
+      lastSec: -1,
+      finished: false
+    };
+
+    // 立刻落盘：这一局就算被刷新/关掉，下次打开也知道它中断了
+    state.sessions.push(s);
+    save();
+
+    applySeasonToBody(s.season);
+    requestWakeLock();
+    live.timer = setInterval(loop, 250);   // 用定时器而不是 rAF：后台标签页被节流也不会停
+    loop();
+  }
+
+  function applySeasonToBody(season) {
+    document.body.setAttribute('data-season', season);
+  }
+
+  function loop() {
+    if (!live || live.finished) return;
+    var s = live.session;
+    var now = Date.now();
+
+    var verdict = E.judge(s, {
+      now: now,
+      graceSec: state.settings.graceSec,
+      mode: s.mode,
+      awayStartedAt: live.awayStart
+    });
+    if (verdict === 'failed') { finishLive('failed', 'away'); return; }
+    if (verdict === 'done') { finishLive('done', null); return; }
+
+    var p = E.progress(s, now);
+    live.paint(p);
+
+    var remain = E.remainingMs(s, now);
+    var sec = Math.ceil(remain / 1000);
+    if (sec !== live.lastSec) {
+      live.lastSec = sec;
+      el.focusTime.textContent = E.fmtClock(remain);
+    }
+  }
+
+  function finishLive(status, reason) {
+    if (!live || live.finished) return;
+    live.finished = true;
+    clearInterval(live.timer);
+
+    var s = live.session;
+    E.finish(s, status, Date.now(), reason);
+
+    if (live.wakeLock) { live.wakeLock.release().catch(function () {}); live.wakeLock = null; }
+
+    var verdict = status === 'done';
+    if (verdict) {
+      live.paint(1);
+      A.ping('done');
+    } else {
+      A.stop();
+    }
+
+    save();
+    A.stop();
+    setTimeout(function () {
+      el.focus.classList.remove('open');
+      live = null;
+      applySeason();
+      renderHome();
+      showResult(s, status);
+    }, verdict ? 420 : 240);
+  }
+
+  function onVisibility() {
+    if (!live || live.finished) return;
+    var strict = live.session.mode === 'strict';
+
+    if (document.hidden) {
+      if (live.awayStart === null) live.awayStart = Date.now();
+      if (strict) {
+        el.awayBanner.classList.add('show');
+        el.awayBanner.textContent = '不在座了。离开超过 ' + state.settings.graceSec + ' 秒这棵树就没了——现在就回来。';
+      }
+    } else {
+      if (live.awayStart !== null) {
+        var away = Date.now() - live.awayStart;
+        live.session.awayMs = (live.session.awayMs || 0) + away;
+        live.session.awayCount = (live.session.awayCount || 0) + 1;
+        live.awayStart = null;
+        if (strict && away > state.settings.graceSec * 1000) {
+          finishLive('failed', 'away');
+          return;
+        }
+      }
+      el.awayBanner.classList.remove('show');
+      requestWakeLock();
+      loop();                                   // 回到前台立刻补一次判定，别等定时器
+    }
+  }
+
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', function () {
+    if (live && !live.finished) {
+      E.finish(live.session, 'failed', Date.now(), 'closed');
+      save();
+    }
+  });
+
+  el.btnGiveUp.addEventListener('click', function () {
+    if (!live) return;
+    if (!confirm('现在放下，这棵树就不长了。确定吗？')) return;
+    finishLive('abandoned', 'manual');
+  });
+
+  /* ---------------- 结果 ---------------- */
+
+  function showResult(s, status) {
+    el.resultStage.innerHTML = '';
+    el.resultDetail.innerHTML = '';
+
+    var ok = status === 'done';
+    var tag = E.tagById(s.tag);
+
+    if (ok) {
+      var tree = treeFor(s);
+      var m = F.mount(el.resultStage, tree, { progress: 1 });
+      m.paint(1);
+      el.resultTitle.textContent = '长成了';
+      el.resultDesc.textContent = '这一棵是你的第 ' + E.summary(state.sessions).doneCount + ' 棵树';
+    } else {
+      el.resultTitle.textContent = status === 'abandoned' ? '你把它放下了' : '这棵没长成';
+      el.resultDesc.textContent = status === 'abandoned'
+        ? '自己放的，不丢人。'
+        : '离开太久，树在土里就停住了。这一局记在记录里，林子里不留坑。';
+    }
+
+    var rows = [
+      ['时长', E.fmtMinutes(s.minutes)],
+      ['标签', tag.name],
+      ['结束时间', E.fmtHM(s.endedAt || Date.now())]
+    ];
+    if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
+    el.resultDetail.innerHTML = rows.map(function (r) {
+      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+    }).join('');
+
+    openSheet(el.sheetResult);
+  }
+
+  function showTreeDetail(s) {
+    var tag = E.tagById(s.tag);
+    el.resultStage.innerHTML = '';
+    var m = F.mount(el.resultStage, treeFor(s), { progress: 1 });
+    m.paint(1);
+    el.resultTitle.textContent = E.speciesById(s.species).name;
+    el.resultDesc.textContent = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN');
+    el.resultDetail.innerHTML = [
+      ['时长', E.fmtMinutes(s.minutes)],
+      ['标签', tag.name],
+      ['季节', (E.SEASONS.filter(function (x) { return x.id === s.season; })[0] || {}).name || s.season]
+    ].map(function (r) {
+      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+    }).join('');
+    el.btnAgain.textContent = '再种一棵';
+    openSheet(el.sheetResult);
+  }
+
+  /* ---------------- 设置 ---------------- */
+
+  function openSettings() {
+    el.setGrace.value = String(state.settings.graceSec);
+    el.setVolume.value = String(Math.round(state.settings.volume * 100));
+    el.setVolumeLabel.textContent = Math.round(state.settings.volume * 100) + '%';
+    el.setSeason.value = state.settings.season;
+    el.focusMode.checked = state.settings.soundOn;
+    openSheet(el.sheetSettings);
+  }
+
+  el.setGrace.addEventListener('change', function () {
+    state.settings.graceSec = Number(el.setGrace.value) || E.DEFAULT_GRACE_SEC;
+    save();
+  });
+  el.setVolume.addEventListener('input', function () {
+    var v = Number(el.setVolume.value) / 100;
+    state.settings.volume = v;
+    A.setVolume(v);
+    el.setVolumeLabel.textContent = Math.round(v * 100) + '%';
+  });
+  el.setVolume.addEventListener('change', save);
+  el.setSeason.addEventListener('change', function () {
+    state.settings.season = el.setSeason.value;
+    applySeason();
+    save();
+  });
+  el.focusMode.addEventListener('change', function () {
+    state.settings.soundOn = el.focusMode.checked;
+    if (!el.focusMode.checked) A.stop();
+    save();
+  });
+  el.btnClear.addEventListener('click', function () {
+    if (!confirm('删掉全部记录？树会一起没，删了找不回来。')) return;
+    state.sessions = [];
+    save();
+    renderHome();
+    toast('清空了');
+  });
+
+  /* ---------------- 绑定 ---------------- */
+
+  el.btnStart.addEventListener('click', function () { A.unlock(); openMake(); });
+  el.btnSettings.addEventListener('click', openSettings);
+  el.btnOk.addEventListener('click', startSession);
+  el.sheetMask.addEventListener('click', function () {
+    [el.sheetMake, el.sheetResult, el.sheetSettings].forEach(closeSheet);
+    renderHome();
+  });
+  el.btnBackHome.addEventListener('click', function () {
+    el.btnAgain.textContent = '再来一棵';
+    closeSheet(el.sheetResult);
+    renderHome();
+  });
+  el.btnAgain.addEventListener('click', function () {
+    closeSheet(el.sheetResult);
+    A.stop();
+    renderHome();
+    openMake();
+  });
+  el.btnCloseSettings.addEventListener('click', function () { closeSheet(el.sheetSettings); });
+
+  document.querySelectorAll('.sheet [data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { closeSheet(b.closest('.sheet')); });
+  });
+
+  /* ---------------- 启动 ---------------- */
+
+  function boot() {
+    applySeason();
+    A.setVolume(state.settings.volume);
+
+    // 上次没走完的那一局：页面关掉就是离开了，判中断
+    var broken = state.sessions.filter(function (s) { return s.status === 'running'; });
+    if (broken.length) {
+      broken.forEach(function (s) { E.finish(s, 'failed', s.endsAt, 'interrupted'); });
+      save();
+      setTimeout(function () { toast('上次那一局没走完，已经记下了'); }, 700);
+    }
+
+    renderHome();
+  }
+
+  boot();
+})();
