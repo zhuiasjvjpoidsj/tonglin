@@ -380,6 +380,11 @@
       mode: state.settings.mode,
       startedAt: now
     });
+    // 联机局记下搭档，事后看记录才知道跟谁一起种的
+    if (room) {
+      s.pairId = room.peerCode || null;
+      s.partnerName = room.peerName || null;
+    }
     // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
     if (room && room.isHost) {
       room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed);
@@ -581,6 +586,7 @@
       ['标签', tag.name],
       ['结束时间', E.fmtHM(s.endedAt || Date.now())]
     ];
+    if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
     if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
     el.resultDetail.innerHTML = rows.map(function (r) {
       return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
@@ -611,6 +617,7 @@
       ['季节', seasonName],
       ['结果', stateText]
     ];
+    if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
 
     // 开始与结束时间
     if (s.startedAt) {
@@ -1116,7 +1123,7 @@
       html += '<div class="tl-item' + (ok ? '' : ' tl-fail') + '">' +
         '<span class="tl-time">' + hh + ':' + mm + '</span>' +
         '<span class="tl-dot" style="background:' + tag.color + '"></span>' +
-        '<span class="tl-tag">' + tag.name + '</span>' +
+        '<span class="tl-tag">' + tag.name + (s.partnerName ? ' · ' + s.partnerName : '') + '</span>' +
         '<span class="tl-min">' + E.fmtMinutes(s.minutes) + '</span>' +
         '<span class="tl-state">' + state3 + '</span>' +
         '<button class="tl-del" data-del="' + s.id + '" title="删掉这条">×</button>' +
@@ -1338,6 +1345,10 @@
       mode: state.settings.mode,
       startedAt: at
     });
+    if (room) {
+      s.pairId = room.peerCode || null;
+      s.partnerName = room.peerName || null;
+    }
     closeSheet(el.sheetRoom);
     enterFocus(s);
     toast('对方开局了，跟上');
