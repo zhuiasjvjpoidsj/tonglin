@@ -356,8 +356,11 @@
     if (room) {
       room.tick(p);
       if (room.peerFound && !room.peerAlive()) {
-        finishLive('failed', 'peer_lost');
-        return;
+        // 只有学霸模式才因对方掉线判死；宽松模式照常养完，只提示
+        if (s.mode === 'strict') {
+          finishLive('failed', 'peer_lost');
+          return;
+        }
       }
       var peerEl = document.getElementById('focusPeer');
       if (peerEl) {
