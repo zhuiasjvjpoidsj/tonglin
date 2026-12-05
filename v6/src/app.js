@@ -85,6 +85,7 @@
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
     'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
     'btnAch', 'sheetAch', 'achList', 'achSummary',
+    'btnExport', 'btnImport', 'fileImport',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -605,6 +606,62 @@
     { id: 'h10',   name: '十小时',   desc: '累计专注 600 分钟',  need: 600, unit: '分钟', pick: 'totalMin' },
     { id: 'one',   name: '一口气',   desc: '单局坐满 60 分钟',   need: 60,  unit: '分钟', pick: 'longest' }
   ];
+
+  // 备份：导出为 JSON，导入时整包覆盖
+  if (el.btnExport) el.btnExport.addEventListener('click', function () {
+    var data = {
+      app: 'tonglin',
+      v: 1,
+      exportedAt: Date.now(),
+      sessions: state.sessions || [],
+      settings: state.settings || {}
+    };
+    var text = JSON.stringify(data, null, 2);
+    var name = 'tonglin-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    try {
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      toast('备份已导出：' + name);
+    } catch (e) {
+      toast('导出失败，浏览器不让下载');
+    }
+  });
+
+  if (el.btnImport) el.btnImport.addEventListener('click', function () {
+    if (el.fileImport) el.fileImport.click();
+  });
+
+  if (el.fileImport) el.fileImport.addEventListener('change', function () {
+    var f = el.fileImport.files && el.fileImport.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var d;
+      try { d = JSON.parse(reader.result); } catch (e2) { toast('这个文件读不出来'); return; }
+      if (!d || !Array.isArray(d.sessions)) { toast('不是同林的备份文件'); return; }
+      if (!confirm('会用备份里的 ' + d.sessions.length + ' 条记录，覆盖现在的 ' + (state.sessions || []).length + ' 条。继续？')) {
+        el.fileImport.value = '';
+        return;
+      }
+      state.sessions = d.sessions;
+      if (d.settings && typeof d.settings === 'object') {
+        state.settings = Object.assign({}, state.settings, d.settings);
+      }
+      save();
+      renderHome();
+      el.fileImport.value = '';
+      toast('恢复好了');
+    };
+    reader.onerror = function () { toast('读文件出错'); };
+    reader.readAsText(f);
+  });
 
   function renderAchievements() {
     if (!el.achList) return;

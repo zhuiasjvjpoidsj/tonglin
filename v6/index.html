@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=15">
+<link rel="stylesheet" href="src/style.css?v=16">
 </head>
 <body data-season="summer">
 
@@ -320,6 +320,16 @@
     </div>
   </div>
 
+  <div class="setting-row" style="display:block">
+    <div class="label">数据备份</div>
+    <div class="desc">换手机或清了浏览器后用得上</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="chip" id="btnExport" type="button">导出备份</button>
+      <button class="chip" id="btnImport" type="button">从备份恢复</button>
+      <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+    </div>
+  </div>
+
   <div style="height:16px"></div>
   <button class="wide danger" id="btnClear">清空全部记录</button>
   <div style="height:10px"></div>
@@ -363,14 +373,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=15"></script>
-<script src="src/room.js?v=15"></script>
-<script src="src/engine.js?v=15"></script>
-<script src="src/forest.js?v=15"></script>
-<script src="src/audio.js?v=15"></script>
-<script src="src/account.js?v=15"></script>
-<script src="src/stats.js?v=15"></script>
-<script src="src/app.js?v=15"></script>
+<script src="src/mqtt-ws.js?v=16"></script>
+<script src="src/room.js?v=16"></script>
+<script src="src/engine.js?v=16"></script>
+<script src="src/forest.js?v=16"></script>
+<script src="src/audio.js?v=16"></script>
+<script src="src/account.js?v=16"></script>
+<script src="src/stats.js?v=16"></script>
+<script src="src/app.js?v=16"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {
