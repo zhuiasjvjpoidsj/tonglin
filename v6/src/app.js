@@ -82,7 +82,7 @@
     'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag', 'setGoal',
     'speciesPreview',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
-    'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
+    'btnAgain', 'btnShare', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
     'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
@@ -569,6 +569,10 @@
     var ok = status === 'done';
     var tag = E.tagById(s.tag, state.settings.customTags);
 
+    lastResult = s;
+    if (ok) treeImage(s.species);          // 提前把树图拉进缓存，存图时才好同步画
+    if (el.btnShare) el.btnShare.style.display = ok ? 'block' : 'none';
+
     if (ok) {
       var tree = treeFor(s);
       var m = F.mount(el.resultStage, tree, { progress: 1 });
@@ -911,6 +915,140 @@
 
   if (el.txtCopy) el.txtCopy.addEventListener('click', function () {
     copyText(el.txtBody.value || '', '复制好了', '复制没成，长按文字自己全选', el.txtBody);
+  });
+
+  /* ---------------- 分享图 ---------------- */
+
+  var SEASON_BG = {
+    spring: ['#f7f6ee', '#eef3e4'],
+    summer: ['#f0f7f0', '#dfecdf'],
+    autumn: ['#fdf6ec', '#f6ead8'],
+    winter: ['#f4f7fa', '#e6edf4']
+  };
+
+  var shareTrees = {};
+  function treeImage(id) {
+    var key = id || 'oak';
+    if (shareTrees[key]) return shareTrees[key];
+    var im = new Image();
+    im.src = 'src/trees/' + key + '_mature.png';
+    shareTrees[key] = im;
+    return im;
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    var parts = dataUrl.split(',');
+    var mime = parts[0].match(/:(.*?);/)[1];
+    var bin = atob(parts[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  function tryDownloadBlob(blob, filename) {
+    try {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // 图片版：分享 → 下载。两步都在同步栈里（toDataURL 是同步的），iOS 才认
+  function saveBlobFile(blob, filename) {
+    try {
+      if (navigator.share && navigator.canShare && typeof File === 'function') {
+        var f = new File([blob], filename, { type: blob.type });
+        if (navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: filename }).then(function () {
+            toast('存好了');
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            if (!isIOS() && tryDownloadBlob(blob, filename)) { toast('存好了'); return; }
+            toast('没存成，再点一次试试');
+          });
+          return;
+        }
+      }
+    } catch (e) {}
+
+    if (!isIOS() && tryDownloadBlob(blob, filename)) { toast('存好了'); return; }
+    toast('这个浏览器存不了图片');
+  }
+
+  // 1080×1440 的卡片：季节底色 + 树 + 时长 + 标签 + 日期
+  function drawShareCard(s) {
+    var W = 1080, H = 1440;
+    var cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    var g = cv.getContext('2d');
+
+    var pair = SEASON_BG[s.season] || SEASON_BG.summer;
+    var lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, pair[0]);
+    lg.addColorStop(1, pair[1]);
+    g.fillStyle = lg;
+    g.fillRect(0, 0, W, H);
+
+    var im = treeImage(s.species);
+    if (im && im.complete && im.naturalWidth > 0) {
+      var boxH = H * 0.56;
+      var scale = boxH / im.naturalHeight;
+      var tw = im.naturalWidth * scale, th = boxH;
+      if (tw > W * 0.84) {
+        scale = (W * 0.84) / im.naturalWidth;
+        tw = W * 0.84;
+        th = im.naturalHeight * scale;
+      }
+      g.drawImage(im, (W - tw) / 2, H * 0.12 + (boxH - th) / 2, tw, th);
+    }
+
+    g.textAlign = 'center';
+
+    g.fillStyle = '#1f2a26';
+    g.font = '600 128px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText(s.minutes + ' 分钟', W / 2, H * 0.755);
+
+    var tag = E.tagById(s.tag, state.settings.customTags);
+    var sub = tag.name + (s.partnerName ? ' · 和 ' + s.partnerName + ' 一起' : '');
+    g.fillStyle = '#5d6b64';
+    g.font = '400 46px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText(sub, W / 2, H * 0.825);
+
+    var d = new Date(s.endedAt || Date.now());
+    g.fillStyle = '#93a09a';
+    g.font = '400 34px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', W / 2, H * 0.878);
+
+    g.fillStyle = '#3f7d5a';
+    g.font = '600 38px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText('同林 · 一起种一棵', W / 2, H * 0.935);
+
+    return cv;
+  }
+
+  var lastResult = null;
+
+  if (el.btnShare) el.btnShare.addEventListener('click', function () {
+    if (!lastResult) { toast('没有可存的'); return; }
+    var im = treeImage(lastResult.species);
+    if (!im.complete || !im.naturalWidth) { toast('树还在加载，等一下再点'); return; }
+    try {
+      var cv = drawShareCard(lastResult);
+      var blob = dataUrlToBlob(cv.toDataURL('image/png'));
+      var name = 'tonglin-' + lastResult.minutes + 'min-' +
+        new Date().toISOString().slice(0, 10) + '.png';
+      saveBlobFile(blob, name);
+    } catch (e) {
+      toast('生成图片失败');
+    }
   });
 
   // 备份：导出为 JSON，导入时整包覆盖
