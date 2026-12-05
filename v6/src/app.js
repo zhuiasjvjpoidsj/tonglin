@@ -239,6 +239,33 @@
     });
   }
 
+  // 标签 chips，末尾带一个「＋ 新建」：点了直接输名字，加进去并选中
+  function renderTagsChips() {
+    buildChips(el.tagsRow, E.allTags(state.settings.customTags), draft.tag, function (id) { draft.tag = id; });
+    var add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'chip';
+    add.style.borderStyle = '1px dashed currentColor';
+    add.textContent = '＋ 新建';
+    add.onclick = function () {
+      var nm = (prompt('新标签叫什么？（最多 8 个字）') || '').trim().slice(0, 8);
+      if (!nm) return;
+      var list = state.settings.customTags || (state.settings.customTags = []);
+      var hit = null;
+      for (var i = 0; i < list.length; i++) if (list[i].name === nm) { hit = list[i]; break; }
+      var id;
+      if (hit) { id = hit.id; }
+      else {
+        id = 'u' + Date.now().toString(36);
+        list.push({ id: id, name: nm, color: TAG_COLORS[list.length % TAG_COLORS.length] });
+        save();
+      }
+      draft.tag = id;
+      renderTagsChips();
+    };
+    el.tagsRow.appendChild(add);
+  }
+
   function openMake() {
     renderGraceRow();
     renderStrictRow();
@@ -247,7 +274,7 @@
     draft.season = state.settings.season;
     el.rangeMinutes.value = String(draft.minutes);
     el.draftMinutes.textContent = draft.minutes;
-    buildChips(el.tagsRow, E.allTags(state.settings.customTags), draft.tag, function (id) { draft.tag = id; });
+    renderTagsChips();
     buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) { draft.species = id; });
     buildChips(el.seasonRow, E.SEASONS, draft.season, function (id) { draft.season = id; });
     buildChips(el.soundRow, [
