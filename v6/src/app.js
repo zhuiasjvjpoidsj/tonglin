@@ -87,6 +87,7 @@
     'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
     'btnAch', 'sheetAch', 'achList', 'achSummary',
     'btnExport', 'btnImport', 'fileImport', 'btnCsv',
+    'sheetText', 'txtTitle', 'txtHint', 'txtBody', 'txtCopy', 'sheetRoom',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -693,6 +694,97 @@
     { id: 'one',   name: '一口气',   desc: '单局坐满 60 分钟',   need: 60,  unit: '分钟', pick: 'longest' }
   ];
 
+  /* --------- 导出：iOS 上 <a download> 常常静默失败，改走系统分享 --------- */
+
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  }
+
+  function showExportPanel(title, hint, text) {
+    if (!el.sheetText) return;
+    el.txtTitle.textContent = title || '导出';
+    el.txtHint.textContent = hint || '';
+    el.txtBody.value = text || '';
+    openSheet(el.sheetText);
+  }
+
+  function tryDownload(text, filename, mime) {
+    try {
+      var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // 必须在点击的同步调用栈里执行，iOS 才认这是用户主动触发
+  function shareFile(text, filename, mime) {
+    if (!navigator.share || !navigator.canShare || typeof File !== 'function') return null;
+    var f;
+    try { f = new File([text], filename, { type: mime || 'text/plain;charset=utf-8' }); }
+    catch (e) { return null; }
+    try { if (!navigator.canShare({ files: [f] })) return null; }
+    catch (e) { return null; }
+    return navigator.share({ files: [f], title: filename });
+  }
+
+  var PANEL_HINT = '长按下面的内容可以全选复制，粘到备忘录或者直接发给朋友。';
+
+  // 一段内容三种落法：系统分享 → 直接下载 → 摊在面板里复制
+  function saveTextFile(text, filename, mime, panelTitle) {
+    var p = null;
+    try { p = shareFile(text, filename, mime); } catch (e) { p = null; }
+
+    if (p && typeof p.then === 'function') {
+      p.then(function () {
+        toast('导出了：' + filename);
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;   // 自己取消的不算失败
+        if (!isIOS() && tryDownload(text, filename, mime)) {
+          toast('导出了：' + filename);
+          return;
+        }
+        showExportPanel(panelTitle, '分享没成功，' + PANEL_HINT, text);
+      });
+      return 'share';
+    }
+
+    if (!isIOS() && tryDownload(text, filename, mime)) {
+      toast('导出了：' + filename);
+      return 'download';
+    }
+
+    showExportPanel(panelTitle, PANEL_HINT, text);
+    return 'panel';
+  }
+
+  if (el.txtCopy) el.txtCopy.addEventListener('click', function () {
+    var text = el.txtBody.value || '';
+    function ok() { toast('复制好了'); }
+    function manual() {
+      try {
+        el.txtBody.focus();
+        el.txtBody.setSelectionRange(0, text.length);
+        if (document.execCommand('copy')) { ok(); return; }
+      } catch (e) {}
+      toast('复制没成，长按文字自己全选');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(manual);
+    } else {
+      manual();
+    }
+  });
+
   // 备份：导出为 JSON，导入时整包覆盖
   if (el.btnExport) el.btnExport.addEventListener('click', function () {
     var data = {
@@ -704,20 +796,7 @@
     };
     var text = JSON.stringify(data, null, 2);
     var name = 'tonglin-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-    try {
-      var blob = new Blob([text], { type: 'application/json' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-      toast('备份已导出：' + name);
-    } catch (e) {
-      toast('导出失败，浏览器不让下载');
-    }
+    saveTextFile(text, name, 'application/json', '备份内容');
   });
 
   // 导出 CSV：给 Excel / 表格软件用，带 BOM 免得中文乱码
@@ -735,21 +814,6 @@
     function p2(n) { return ('0' + n).slice(-2); }
     return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) +
       ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
-  }
-
-  function downloadText(text, filename, mime) {
-    try {
-      var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-      return true;
-    } catch (e) { return false; }
   }
 
   if (el.btnCsv) el.btnCsv.addEventListener('click', function () {
@@ -779,8 +843,7 @@
 
     var csv = '\ufeff' + lines.join('\r\n');
     var name = 'tonglin-' + new Date().toISOString().slice(0, 10) + '.csv';
-    if (downloadText(csv, name, 'text/csv;charset=utf-8')) toast('导出了 ' + list.length + ' 条：' + name);
-    else toast('导出失败，浏览器不让下载');
+    saveTextFile(csv, name, 'text/csv;charset=utf-8', 'CSV 内容（' + list.length + ' 条）');
   });
 
   if (el.btnImport) el.btnImport.addEventListener('click', function () {

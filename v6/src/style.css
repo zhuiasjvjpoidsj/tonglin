@@ -682,3 +682,20 @@ input[type="range"]::-webkit-slider-thumb {
   max-width: 100%;
   object-fit: contain;
 }
+
+/* export fallback panel */
+textarea#txtBody {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 170px;
+  max-height: 46vh;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.55;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  resize: none;
+}

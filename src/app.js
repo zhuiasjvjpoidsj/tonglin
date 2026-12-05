@@ -561,8 +561,12 @@
   var btnJoin = document.getElementById('btnJoin');
   if (btnJoin) btnJoin.addEventListener('click', function () {
     var inp = document.getElementById('joinCode');
-    var code = (inp ? inp.value : '').trim().toUpperCase().replace(/\\s/g, '');
-    if (!roomApi.looksLikeCode(code)) { setRoomStatus('房间码是 6 位字母数字'); return; }
+    var code = (inp ? inp.value : '').trim().toUpperCase().replace(/\s/g, '');
+    if (!roomApi.looksLikeCode(code)) {
+      setRoomStatus('房间码是 6 位字母数字');
+      toast('房间码是 6 位字母数字');
+      return;
+    }
     setRoomStatus('正在找这间房…');
     var r = makeRoom();
     r.onPeerJoin = function (name) {
@@ -570,7 +574,12 @@
       setRoomStatus('进去了：' + name);
     };
     r.join(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), 12000, function (ok, err) {
-      if (!ok) { setRoomStatus(err || '没人应答'); r.close(); return; }
+      if (!ok) {
+        setRoomStatus(err || '没人应答');
+        toast(err || '没人应答');
+        r.close();
+        return;
+      }
       room = r;
       showRoom(code, false);
       setRoomStatus('进去了：' + r.peerName);

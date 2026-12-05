@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=21">
+<link rel="stylesheet" href="src/style.css?v=22">
 </head>
 <body data-season="summer">
 
@@ -218,6 +218,18 @@
   <button class="wide ghost" data-close>收起</button>
 </div>
 
+<!-- 导出兜底：浏览器不给下载时，把内容摊出来让人自己复制 -->
+<div class="sheet" id="sheetText">
+  <div class="sheet-handle"></div>
+  <h2 id="txtTitle">导出</h2>
+  <div class="sub" id="txtHint">—</div>
+  <textarea id="txtBody" readonly spellcheck="false"></textarea>
+  <div style="height:10px"></div>
+  <button class="wide ghost" id="txtCopy" type="button">复制全文</button>
+  <div style="height:8px"></div>
+  <button class="wide ghost" data-close>收起</button>
+</div>
+
 <!-- 统计 -->
 <div class="sheet" id="sheetStats">
   <div class="sheet-handle"></div>
@@ -329,7 +341,7 @@
       <button class="chip" id="btnExport" type="button">导出备份</button>
       <button class="chip" id="btnImport" type="button">从备份恢复</button>
       <button class="chip" id="btnCsv" type="button">导出 CSV</button>
-      <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+      <input type="file" id="fileImport" accept=".json,.txt,application/json,text/plain" style="display:none">
     </div>
   </div>
 
@@ -376,14 +388,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=21"></script>
-<script src="src/room.js?v=21"></script>
-<script src="src/engine.js?v=21"></script>
-<script src="src/forest.js?v=21"></script>
-<script src="src/audio.js?v=21"></script>
-<script src="src/account.js?v=21"></script>
-<script src="src/stats.js?v=21"></script>
-<script src="src/app.js?v=21"></script>
+<script src="src/mqtt-ws.js?v=22"></script>
+<script src="src/room.js?v=22"></script>
+<script src="src/engine.js?v=22"></script>
+<script src="src/forest.js?v=22"></script>
+<script src="src/audio.js?v=22"></script>
+<script src="src/account.js?v=22"></script>
+<script src="src/stats.js?v=22"></script>
+<script src="src/app.js?v=22"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

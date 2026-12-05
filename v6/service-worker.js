@@ -1,6 +1,6 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-v6-v16';
+const CACHE = 'tonglin-v6-v17';
 const FILES = [
   './',
   './index.html',
@@ -16,21 +16,21 @@ const FILES = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './src/trees/oak_seedling.png',,
-  './src/trees/oak_young.png',,
-  './src/trees/oak_small.png',,
-  './src/trees/oak_mature.png',,
-  './src/trees/pine_seedling.png',,
-  './src/trees/pine_young.png',,
-  './src/trees/pine_small.png',,
-  './src/trees/pine_mature.png',,
-  './src/trees/cherry_seedling.png',,
-  './src/trees/cherry_young.png',,
-  './src/trees/cherry_small.png',,
-  './src/trees/cherry_mature.png',,
-  './src/trees/willow_seedling.png',,
-  './src/trees/willow_young.png',,
-  './src/trees/willow_small.png',,
+  './src/trees/oak_seedling.png',
+  './src/trees/oak_young.png',
+  './src/trees/oak_small.png',
+  './src/trees/oak_mature.png',
+  './src/trees/pine_seedling.png',
+  './src/trees/pine_young.png',
+  './src/trees/pine_small.png',
+  './src/trees/pine_mature.png',
+  './src/trees/cherry_seedling.png',
+  './src/trees/cherry_young.png',
+  './src/trees/cherry_small.png',
+  './src/trees/cherry_mature.png',
+  './src/trees/willow_seedling.png',
+  './src/trees/willow_young.png',
+  './src/trees/willow_small.png',
   './src/trees/willow_mature.png',
   './manifest.json'
 ];

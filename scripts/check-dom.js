@@ -1,10 +1,11 @@
-/* 静态对账：node scripts/check-dom.js
-   在没有浏览器的环境里，把"JS 要的 DOM"和"HTML 给的 DOM"对一遍。 */
+/* 静态对账：node scripts/check-dom.js [子目录]
+   没有浏览器时，把"JS 要的 DOM"和"HTML 给的 DOM"对一遍。
+   不带参数查根路径那份，带 v6 查线上那份。 */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.join(__dirname, '..');
+const root = path.join(__dirname, '..', process.argv[2] || '');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
 
@@ -41,13 +42,15 @@ else if (direct.length) ok(direct.length + ' 个直接取的 id 都在');
 
 // 3. script/link 引用的文件是否存在
 const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])
-  .filter(u => !/^(https?:|data:|#)/.test(u));
+  .filter(u => !/^(https?:|data:|#)/.test(u))
+  .map(u => u.replace(/\?.*$/, ''));
 const noFile = refs.filter(r => !fs.existsSync(path.join(root, r)));
 if (noFile.length) fail('引用不存在的文件：' + noFile.join(', '));
 else ok(refs.length + ' 个资源引用都存在');
 
 // 4. 每个 script 标签的顺序：engine 必须在 forest/audio/app 之前
-const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
+  .map(m => m[1].replace(/\?.*$/, ''));
 const order = ['src/engine.js', 'src/forest.js', 'src/audio.js', 'src/app.js'];
 const idx = order.map(f => scripts.indexOf(f));
 if (idx.some(i => i < 0)) fail('脚本没全挂上：' + JSON.stringify(scripts));
