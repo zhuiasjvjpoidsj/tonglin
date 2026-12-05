@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=23">
+<link rel="stylesheet" href="src/style.css?v=24">
 </head>
 <body data-season="summer">
 
@@ -143,7 +143,11 @@
   <div id="hostBox" style="display:none;margin-top:14px">
     <div class="field-label"><span>房间码</span></div>
     <div id="roomCodeShow" style="font-size:30px;letter-spacing:6px;font-weight:700;text-align:center;padding:12px 0"></div>
-    <div class="sub" style="text-align:center">把这个码发给对方，让他填进下面</div>
+    <div class="sub" style="text-align:center">把这个码发给对方；或者直接发下面的链接，点开就进</div>
+    <div class="invite-box">
+      <div class="invite-url" id="inviteUrl"></div>
+      <button class="wide ghost" id="btnInvite" type="button" style="margin-top:8px">复制邀请链接</button>
+    </div>
   </div>
 
   <div class="field" style="margin-top:18px">
@@ -398,14 +402,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=23"></script>
-<script src="src/room.js?v=23"></script>
-<script src="src/engine.js?v=23"></script>
-<script src="src/forest.js?v=23"></script>
-<script src="src/audio.js?v=23"></script>
-<script src="src/account.js?v=23"></script>
-<script src="src/stats.js?v=23"></script>
-<script src="src/app.js?v=23"></script>
+<script src="src/mqtt-ws.js?v=24"></script>
+<script src="src/room.js?v=24"></script>
+<script src="src/engine.js?v=24"></script>
+<script src="src/forest.js?v=24"></script>
+<script src="src/audio.js?v=24"></script>
+<script src="src/account.js?v=24"></script>
+<script src="src/stats.js?v=24"></script>
+<script src="src/app.js?v=24"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

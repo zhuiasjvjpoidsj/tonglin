@@ -781,22 +781,27 @@
     return 'panel';
   }
 
-  if (el.txtCopy) el.txtCopy.addEventListener('click', function () {
-    var text = el.txtBody.value || '';
-    function ok() { toast('复制好了'); }
+  function copyText(text, okMsg, failMsg, fallbackEl) {
+    function ok() { toast(okMsg); }
     function manual() {
       try {
-        el.txtBody.focus();
-        el.txtBody.setSelectionRange(0, text.length);
-        if (document.execCommand('copy')) { ok(); return; }
+        if (fallbackEl) {
+          fallbackEl.focus();
+          if (fallbackEl.setSelectionRange) fallbackEl.setSelectionRange(0, text.length);
+          if (document.execCommand('copy')) { ok(); return; }
+        }
       } catch (e) {}
-      toast('复制没成，长按文字自己全选');
+      toast(failMsg);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(ok).catch(manual);
     } else {
       manual();
     }
+  }
+
+  if (el.txtCopy) el.txtCopy.addEventListener('click', function () {
+    copyText(el.txtBody.value || '', '复制好了', '复制没成，长按文字自己全选', el.txtBody);
   });
 
   // 备份：导出为 JSON，导入时整包覆盖
@@ -1173,11 +1178,30 @@
     return v || '我';
   }
 
+  // 邀请链接：对方点开就带着房间码进来
+  function inviteUrl(code) {
+    var base = location.origin + location.pathname;
+    base = base.replace(/index\.html$/i, '');
+    if (base.charAt(base.length - 1) !== '/') base += '/';
+    return base + '?room=' + code;
+  }
+
+  // 进房成功后把 ?room= 从地址栏抹掉，免得刷新又自动进一次
+  function clearRoomParam() {
+    try {
+      if (/[?&]room=/.test(location.search || '')) {
+        history.replaceState(null, '', location.pathname || '/');
+      }
+    } catch (e) {}
+  }
+
   function showRoom(code, isHost) {
     var box = document.getElementById('hostBox');
     var shown = document.getElementById('roomCodeShow');
     if (box) box.style.display = isHost ? 'block' : 'none';
     if (shown) shown.textContent = code.slice(0, 3) + ' ' + code.slice(3);
+    var iu = document.getElementById('inviteUrl');
+    if (iu) iu.textContent = isHost ? inviteUrl(code) : '';
     var lv = document.getElementById('btnLeaveRoom');
     if (lv) lv.style.display = 'block';
   }
@@ -1281,6 +1305,14 @@
     });
   });
 
+  var btnInvite = document.getElementById('btnInvite');
+  if (btnInvite) btnInvite.addEventListener('click', function () {
+    var iu = document.getElementById('inviteUrl');
+    var url = iu ? iu.textContent : '';
+    if (!url) { toast('先建一间房'); return; }
+    copyText(url, '邀请链接已复制，发给对方就行', '复制没成，长按上面的链接自己选', iu);
+  });
+
   var btnJoin = document.getElementById('btnJoin');
   if (btnJoin) btnJoin.addEventListener('click', function () {
     var inp = document.getElementById('joinCode');
@@ -1306,6 +1338,7 @@
       room = r;
       showRoom(code, false);
       setRoomStatus('进去了：' + r.peerName);
+      clearRoomParam();
     });
   });
 
@@ -1327,6 +1360,29 @@
     toast('已发送：' + b.getAttribute('data-sig'));
   });
   boot();
+
+  // 邀请链接：?room=ABC123 打开就自动填码进房
+  (function autoJoinFromLink() {
+    var code = '';
+    try {
+      var m = /[?&]room=([A-Za-z0-9]{6})/.exec(location.search || '');
+      if (!m) return;
+      code = m[1].toUpperCase();
+    } catch (e) { return; }
+
+    if (live || room) return;                    // 正在专注或已在房里就别乱来
+    if (!roomApi || !roomApi.looksLikeCode(code)) return;
+
+    var inp = document.getElementById('joinCode');
+    if (inp) inp.value = code;
+    openSheet(document.getElementById('sheetRoom'));
+    setRoomStatus('从邀请链接进来的，正在进房…');
+
+    setTimeout(function () {
+      var bj = document.getElementById('btnJoin');
+      if (bj) bj.click();
+    }, 400);
+  })();
 })();
 
 

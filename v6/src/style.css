@@ -708,3 +708,20 @@ textarea#txtBody {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   resize: none;
 }
+
+/* 邀请链接 */
+.invite-box { margin-top: 12px; }
+
+.invite-url {
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: break-all;
+  color: var(--ink-soft);
+  background: rgba(31, 42, 38, .05);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
