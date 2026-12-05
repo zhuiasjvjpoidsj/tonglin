@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=14">
+<link rel="stylesheet" href="src/style.css?v=15">
 </head>
 <body data-season="summer">
 
@@ -18,6 +18,7 @@
 
   <header class="topbar">
     <div class="brand">同林<small>一起种一棵</small></div>
+    <button class="icon-btn" id="btnAch" aria-label="成就">🏆</button>
     <button class="icon-btn" id="btnTags" aria-label="标签">🏷</button>
     <button class="icon-btn" id="btnTimeline" aria-label="时间历程">📋</button>
     <button class="icon-btn" id="btnAccount" aria-label="账号">👤</button>
@@ -183,6 +184,16 @@
     <div style="height:10px"></div>
     <button class="wide danger" id="accReset">换一个账号</button>
   </div>
+</div>
+
+<!-- 成就 -->
+<div class="sheet" id="sheetAch">
+  <div class="sheet-handle"></div>
+  <h2>成就</h2>
+  <div class="sub" id="achSummary">—</div>
+  <div id="achList"></div>
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
 </div>
 
 <!-- 标签 -->
@@ -352,14 +363,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=14"></script>
-<script src="src/room.js?v=14"></script>
-<script src="src/engine.js?v=14"></script>
-<script src="src/forest.js?v=14"></script>
-<script src="src/audio.js?v=14"></script>
-<script src="src/account.js?v=14"></script>
-<script src="src/stats.js?v=14"></script>
-<script src="src/app.js?v=14"></script>
+<script src="src/mqtt-ws.js?v=15"></script>
+<script src="src/room.js?v=15"></script>
+<script src="src/engine.js?v=15"></script>
+<script src="src/forest.js?v=15"></script>
+<script src="src/audio.js?v=15"></script>
+<script src="src/account.js?v=15"></script>
+<script src="src/stats.js?v=15"></script>
+<script src="src/app.js?v=15"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

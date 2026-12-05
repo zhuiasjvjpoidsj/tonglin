@@ -627,3 +627,19 @@ input[type="range"]::-webkit-slider-thumb {
 .tag-num { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.45)); font-variant-numeric: tabular-nums; }
 .tag-bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,0.06); overflow: hidden; }
 .tag-bar i { display: block; height: 100%; border-radius: 4px; }
+
+/* ---- 成就 ---- */
+.ach-item {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.55);
+  margin-bottom: 10px;
+  opacity: 0.6;
+}
+.ach-item.ach-on { opacity: 1; background: rgba(255,255,255,0.85); }
+.ach-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.ach-name { font-size: 15px; font-weight: 600; }
+.ach-val { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.45)); font-variant-numeric: tabular-nums; }
+.ach-desc { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.5)); margin-bottom: 8px; }
+.ach-bar { height: 6px; border-radius: 3px; background: rgba(0,0,0,0.07); overflow: hidden; }
+.ach-bar i { display: block; height: 100%; background: var(--accent, #3f7d5a); border-radius: 3px; }

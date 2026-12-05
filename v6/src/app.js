@@ -84,6 +84,7 @@
     'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
     'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
+    'btnAch', 'sheetAch', 'achList', 'achSummary',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -595,6 +596,52 @@
 
   // 时间历程：按天分组，新的在上
   // 标签页：每个标签的累计时长与次数，按多的在前
+  // 成就：六项，判定口径和桌面版一致
+  var ACH_DEFS = [
+    { id: 'first', name: '第一棵',   desc: '种成 1 棵树',        need: 1,   unit: '棵',   pick: 'count' },
+    { id: 'ten',   name: '十棵',     desc: '种成 10 棵树',       need: 10,  unit: '棵',   pick: 'count' },
+    { id: 's3',    name: '三天不落', desc: '连续 3 天',          need: 3,   unit: '天',   pick: 'streak' },
+    { id: 's7',    name: '一周不落', desc: '连续 7 天',          need: 7,   unit: '天',   pick: 'streak' },
+    { id: 'h10',   name: '十小时',   desc: '累计专注 600 分钟',  need: 600, unit: '分钟', pick: 'totalMin' },
+    { id: 'one',   name: '一口气',   desc: '单局坐满 60 分钟',   need: 60,  unit: '分钟', pick: 'longest' }
+  ];
+
+  function renderAchievements() {
+    if (!el.achList) return;
+    var done = (state.sessions || []).filter(function (s) { return s.status === 'done'; });
+    var count = done.length, totalMin = 0, longest = 0;
+    done.forEach(function (s) {
+      totalMin += s.minutes;
+      if (s.minutes > longest) longest = s.minutes;
+    });
+    var streak = E.computeStreak(state.sessions || [], Date.now());
+    var got = { count: count, streak: streak, totalMin: totalMin, longest: longest };
+
+    var unlocked = 0;
+    var html = '';
+    ACH_DEFS.forEach(function (a) {
+      var have = got[a.pick] || 0;
+      var ok = have >= a.need;
+      if (ok) unlocked++;
+      var pct = Math.min(100, Math.round(have * 100 / a.need));
+      html += '<div class="ach-item' + (ok ? ' ach-on' : '') + '">' +
+        '<div class="ach-head">' +
+        '<span class="ach-name">' + (ok ? '★ ' : '☆ ') + a.name + '</span>' +
+        '<span class="ach-val">' + Math.min(have, a.need) + ' / ' + a.need + ' ' + a.unit + '</span>' +
+        '</div>' +
+        '<div class="ach-desc">' + a.desc + '</div>' +
+        '<div class="ach-bar"><i style="width:' + pct + '%"></i></div>' +
+        '</div>';
+    });
+    el.achList.innerHTML = html;
+    el.achSummary.textContent = '已解锁 ' + unlocked + ' / ' + ACH_DEFS.length;
+  }
+
+  if (el.btnAch) el.btnAch.addEventListener('click', function () {
+    renderAchievements();
+    openSheet(el.sheetAch);
+  });
+
   function renderTagsPage() {
     if (!el.tagsList) return;
     var agg = {};
@@ -778,7 +825,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline, el.sheetTags].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline, el.sheetTags, el.sheetAch].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
