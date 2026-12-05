@@ -32,6 +32,7 @@
       settings: {
         graceSec: E.DEFAULT_GRACE_SEC,
         peerTimeoutSec: 12,
+        customTags: [],
         mode: 'loose',
         season: 'summer',
         volume: 0.6,
@@ -75,7 +76,7 @@
   ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
     'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
     'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
-    'graceRow', 'strictRow', 'peerRow',
+    'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
@@ -132,7 +133,7 @@
     var html = [];
     for (var i = 0; i < done.length; i++) {
       var s = done[i];
-      var tag = E.tagById(s.tag);
+      var tag = E.tagById(s.tag, state.settings.customTags);
       var title = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN', {
         month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
       }) + ' · ' + E.fmtMinutes(s.minutes) + ' · ' + tag.name;
@@ -246,7 +247,7 @@
     draft.season = state.settings.season;
     el.rangeMinutes.value = String(draft.minutes);
     el.draftMinutes.textContent = draft.minutes;
-    buildChips(el.tagsRow, E.TAGS, draft.tag, function (id) { draft.tag = id; });
+    buildChips(el.tagsRow, E.allTags(state.settings.customTags), draft.tag, function (id) { draft.tag = id; });
     buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) { draft.species = id; });
     buildChips(el.seasonRow, E.SEASONS, draft.season, function (id) { draft.season = id; });
     buildChips(el.soundRow, [
@@ -298,7 +299,7 @@
   function enterFocus(s, isResume) {
     var tree = treeFor({ species: s.species, seed: s.seed, season: s.season });
 
-    el.focusTag.textContent = E.tagById(s.tag).name;
+    el.focusTag.textContent = E.tagById(s.tag, state.settings.customTags).name;
     el.focusSeed.textContent = E.fmtMinutes(s.minutes);
     el.awayBanner.classList.remove('show');
     el.focus.classList.add('open');
@@ -457,7 +458,7 @@
     el.resultDetail.innerHTML = '';
 
     var ok = status === 'done';
-    var tag = E.tagById(s.tag);
+    var tag = E.tagById(s.tag, state.settings.customTags);
 
     if (ok) {
       var tree = treeFor(s);
@@ -486,7 +487,7 @@
   }
 
   function showTreeDetail(s) {
-    var tag = E.tagById(s.tag);
+    var tag = E.tagById(s.tag, state.settings.customTags);
     el.resultStage.innerHTML = '';
     var m = F.mount(el.resultStage, treeFor(s), { progress: 1 });
     m.paint(1);
@@ -585,8 +586,9 @@
     if (tg && tg.getContext) {
       var map = S.tagBreakdown(state.sessions);
       var items = [];
-      for (var i = 0; i < E.TAGS.length; i++) {
-        var t = E.TAGS[i];
+      var allT = E.allTags(state.settings.customTags);
+      for (var i = 0; i < allT.length; i++) {
+        var t = allT[i];
         var m = map[t.id] || 0;
         if (m > 0) items.push({ name: t.name, min: m, color: t.color });
       }
@@ -608,6 +610,7 @@
     el.setVolume.value = String(Math.round(state.settings.volume * 100));
     el.setVolumeLabel.textContent = Math.round(state.settings.volume * 100) + '%';
     el.setSeason.value = state.settings.season;
+    renderCustomTags();
     el.focusMode.checked = state.settings.soundOn;
     openSheet(el.sheetSettings);
   }
@@ -740,6 +743,47 @@
     enterFocus(s);
     toast('对方开局了，跟上');
   }
+
+  var TAG_COLORS = ['#5b8def', '#e0803c', '#5faa6b', '#d95c7a', '#8a8f98', '#9b6bd6', '#3fa9a0', '#c9a227'];
+
+  function renderCustomTags() {
+    if (!el.customTagsRow) return;
+    el.customTagsRow.innerHTML = '';
+    var list = state.settings.customTags || [];
+    if (!list.length) {
+      var span = document.createElement('span');
+      span.style.cssText = 'font-size:12px;color:var(--ink-faint)';
+      span.textContent = '还没有自己加的标签';
+      el.customTagsRow.appendChild(span);
+      return;
+    }
+    list.forEach(function (t, idx) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip on';
+      b.textContent = t.name;
+      b.style.background = t.color;
+      b.style.color = '#fff';
+      b.addEventListener('click', function () {
+        if (!confirm('删掉标签「' + t.name + '」？已有的记录还会显示原来的名字。')) return;
+        state.settings.customTags.splice(idx, 1);
+        save();
+        renderCustomTags();
+      });
+      el.customTagsRow.appendChild(b);
+    });
+  }
+
+  if (el.btnAddTag) el.btnAddTag.addEventListener('click', function () {
+    var nm = (el.newTagName.value || '').trim();
+    if (!nm) { toast('先写个名字'); return; }
+    var list = state.settings.customTags || (state.settings.customTags = []);
+    for (var i = 0; i < list.length; i++) if (list[i].name === nm) { toast('已经有同名的了'); return; }
+    list.push({ id: 'u' + Date.now().toString(36), name: nm, color: TAG_COLORS[list.length % TAG_COLORS.length] });
+    el.newTagName.value = '';
+    save();
+    renderCustomTags();
+  });
 
   function makeRoom() {
     var r = new roomApi.Room();

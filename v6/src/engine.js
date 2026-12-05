@@ -249,9 +249,25 @@
     return out;
   }
 
-  function tagById(id) {
-    for (var i = 0; i < TAGS.length; i++) if (TAGS[i].id === id) return TAGS[i];
-    return TAGS[TAGS.length - 1];
+  // 内置 + 自定义，顺序：内置在前，自定义追加
+  function allTags(custom) {
+    var out = TAGS.slice();
+    if (custom) {
+      for (var i = 0; i < custom.length; i++) {
+        var t = custom[i];
+        if (!t || !t.id || !t.name) continue;
+        var dup = false;
+        for (var k = 0; k < out.length; k++) if (out[k].id === t.id) { dup = true; break; }
+        if (!dup) out.push({ id: t.id, name: t.name, color: t.color || '#5b8def' });
+      }
+    }
+    return out;
+  }
+
+  function tagById(id, custom) {
+    var all = allTags(custom);
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return all[all.length - 1];
   }
 
   function speciesById(id) {
@@ -291,6 +307,7 @@
 
     computeStreak: computeStreak,
     summary: summary,
+    allTags: allTags,
     tagById: tagById,
     speciesById: speciesById
   };
