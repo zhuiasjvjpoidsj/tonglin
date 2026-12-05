@@ -32,6 +32,7 @@
       settings: {
         graceSec: E.DEFAULT_GRACE_SEC,
         peerTimeoutSec: 12,
+        dailyGoalMin: 60,
         customTags: [],
         mode: 'loose',
         season: 'summer',
@@ -76,7 +77,7 @@
   ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
     'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
     'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
-    'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag',
+    'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag', 'setGoal',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
@@ -111,7 +112,7 @@
   function renderHome() {
     var sum = E.summary(state.sessions, Date.now());
     el.statStreak.textContent = sum.streak;
-    el.statToday.textContent = sum.todayMin;
+    el.statToday.textContent = sum.todayMin + '/' + (state.settings.dailyGoalMin || 60);
     el.statCount.textContent = sum.doneCount;
 
     var done = state.sessions
@@ -637,6 +638,7 @@
     el.setVolume.value = String(Math.round(state.settings.volume * 100));
     el.setVolumeLabel.textContent = Math.round(state.settings.volume * 100) + '%';
     el.setSeason.value = state.settings.season;
+    if (el.setGoal) el.setGoal.value = String(state.settings.dailyGoalMin || 60);
     renderCustomTags();
     el.focusMode.checked = state.settings.soundOn;
     openSheet(el.sheetSettings);
