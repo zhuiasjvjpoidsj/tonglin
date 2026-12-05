@@ -85,7 +85,7 @@
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
     'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
     'btnAch', 'sheetAch', 'achList', 'achSummary',
-    'btnExport', 'btnImport', 'fileImport',
+    'btnExport', 'btnImport', 'fileImport', 'btnCsv',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -666,6 +666,69 @@
     } catch (e) {
       toast('导出失败，浏览器不让下载');
     }
+  });
+
+  // 导出 CSV：给 Excel / 表格软件用，带 BOM 免得中文乱码
+  function csvCell(v) {
+    var t = String(v == null ? '' : v);
+    if (t.indexOf('"') >= 0 || t.indexOf(',') >= 0 || t.indexOf('\n') >= 0) {
+      return '"' + t.replace(/"/g, '""') + '"';
+    }
+    return t;
+  }
+
+  function tsText(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    function p2(n) { return ('0' + n).slice(-2); }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) +
+      ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+
+  function downloadText(text, filename, mime) {
+    try {
+      var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  if (el.btnCsv) el.btnCsv.addEventListener('click', function () {
+    var list = (state.sessions || []).slice().sort(function (a, b) {
+      return (a.endedAt || a.endsAt) - (b.endedAt || b.endsAt);
+    });
+    if (!list.length) { toast('还没有记录'); return; }
+
+    var head = ['开始时间', '结束时间', '时长(分钟)', '标签', '树种', '季节', '结果', '离开秒数', '离开次数'];
+    var lines = [head.join(',')];
+    list.forEach(function (s) {
+      var endMs = s.endedAt || s.endsAt;
+      var startMs = s.startedAt || (endMs - s.minutes * 60000);
+      var sp = E.speciesById(s.species);
+      lines.push([
+        tsText(startMs),
+        tsText(endMs),
+        s.minutes,
+        E.tagById(s.tag, state.settings.customTags).name,
+        (sp && sp.name) || s.species || '',
+        s.season || '',
+        s.status === 'done' ? '长成' : (s.status === 'failed' ? '没长成' : '放弃'),
+        Math.round((s.awayMs || 0) / 1000),
+        s.awayCount || 0
+      ].map(csvCell).join(','));
+    });
+
+    var csv = '\ufeff' + lines.join('\r\n');
+    var name = 'tonglin-' + new Date().toISOString().slice(0, 10) + '.csv';
+    if (downloadText(csv, name, 'text/csv;charset=utf-8')) toast('导出了 ' + list.length + ' 条：' + name);
+    else toast('导出失败，浏览器不让下载');
   });
 
   if (el.btnImport) el.btnImport.addEventListener('click', function () {
