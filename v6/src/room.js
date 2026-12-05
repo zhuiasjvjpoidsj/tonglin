@@ -37,6 +37,7 @@
     this.isHost = false;
     this.peerFound = false;
     this.lastPeerSeen = 0;
+    this.peerTimeoutMs = 12000;      // 掉线判死阈值，可由外部设置
     this.lastTickSent = 0;
     this.announceTimer = 0;
     this.inbox = [];
@@ -155,8 +156,9 @@
     this.send('TICK', Math.round(percent * 1000), now);
   };
 
-  Room.prototype.peerAlive = function () {
-    return this.peerFound && (Date.now() - this.lastPeerSeen) < 12000;
+  Room.prototype.peerAlive = function (timeoutMs) {
+    var t = timeoutMs || this.peerTimeoutMs || 12000;
+    return this.peerFound && (Date.now() - this.lastPeerSeen) < t;
   };
 
   Room.prototype.close = function () {

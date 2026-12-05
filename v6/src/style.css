@@ -573,3 +573,24 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 10px;
   background: rgba(255,255,255,0.55);
 }
+
+/* ---- 位图树 ---- */
+.tree-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: bottom center;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.tree-cell .tree-img {
+  width: auto;
+  height: 100%;
+  max-height: 96px;
+}
+.focus-stage .tree-img {
+  max-height: 100%;
+  height: auto;
+}

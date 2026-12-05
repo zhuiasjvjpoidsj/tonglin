@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=6">
+<link rel="stylesheet" href="src/style.css?v=5">
 </head>
 <body data-season="summer">
 
@@ -79,6 +79,21 @@
   <div class="field">
     <div class="field-label"><span>背景声</span></div>
     <div class="chips" id="soundRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>离开容忍</span><em>切走后多久算超时</em></div>
+    <div class="chips" id="graceRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>学霸模式</span><em>关掉就不会因为离开判死</em></div>
+    <div class="chips" id="strictRow"></div>
+  </div>
+
+  <div class="field">
+    <div class="field-label"><span>掉线判死</span><em>联机时对方多久没消息算掉线</em></div>
+    <div class="chips" id="peerRow"></div>
   </div>
 
   <button class="wide" id="btnOk">种下</button>
@@ -287,14 +302,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=6"></script>
-<script src="src/room.js?v=6"></script>
-<script src="src/engine.js?v=6"></script>
-<script src="src/forest.js?v=6"></script>
-<script src="src/audio.js?v=6"></script>
-<script src="src/account.js?v=6"></script>
-<script src="src/stats.js?v=6"></script>
-<script src="src/app.js?v=6"></script>
+<script src="src/mqtt-ws.js?v=5"></script>
+<script src="src/room.js?v=5"></script>
+<script src="src/engine.js?v=5"></script>
+<script src="src/forest.js?v=5"></script>
+<script src="src/audio.js?v=5"></script>
+<script src="src/account.js?v=5"></script>
+<script src="src/stats.js?v=5"></script>
+<script src="src/app.js?v=5"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

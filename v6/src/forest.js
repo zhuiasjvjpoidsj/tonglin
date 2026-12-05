@@ -23,6 +23,48 @@
 
   var MAX_NODES = 260;
 
+  /* ---- 位图素材：四个树种 × 四阶段 ---- */
+  var ART_SPECIES = { oak: 1, pine: 1, cherry: 1, willow: 1 };
+
+  function hasArt(speciesId) {
+    return !!ART_SPECIES[speciesId];
+  }
+
+  function stageOf(progress) {
+    if (progress >= 0.78) return 'mature';
+    if (progress >= 0.52) return 'small';
+    if (progress >= 0.26) return 'young';
+    return 'seedling';
+  }
+
+  function artSrc(speciesId, progress) {
+    return 'src/trees/' + speciesId + '_' + stageOf(progress) + '.png';
+  }
+
+  // 森林页用：直接给一段 <img>
+  function imgMarkup(speciesId, progress) {
+    if (!hasArt(speciesId)) return '';
+    return '<img class="tree-img" alt="" src="' + artSrc(speciesId, progress == null ? 1 : progress) + '">';
+  }
+
+  function mountImage(container, tree, p) {
+    container.innerHTML = '';
+    var img = document.createElement('img');
+    img.className = 'tree-img';
+    img.alt = '';
+    container.appendChild(img);
+
+    var lastStage = '';
+    function paint(pp) {
+      var st = stageOf(pp);
+      if (st === lastStage) return;      // 阶段没变就不换图
+      lastStage = st;
+      img.src = 'src/trees/' + tree.species + '_' + st + '.png';
+    }
+    paint(p);
+    return { paint: paint, svg: null, img: img };
+  }
+
   function buildTree(speciesId, seed, seasonId) {
     var cfg = SPECIES_CFG[speciesId] || SPECIES_CFG.oak;
     var pal = PALETTES[seasonId] || PALETTES.summer;
@@ -218,6 +260,10 @@
   function mount(container, tree, opts) {
     opts = opts || {};
     var p = opts.progress == null ? 0 : opts.progress;
+
+    // 有素材就用位图（和桌面版同一套图），没有才回退程序生成
+    if (hasArt(tree.species)) return mountImage(container, tree, p);
+
     var pal = tree.palette;
     var svgNS = 'http://www.w3.org/2000/svg';
 
@@ -316,6 +362,10 @@
   }
 
   TL.forest = {
+    hasArt: hasArt,
+    stageOf: stageOf,
+    artSrc: artSrc,
+    imgMarkup: imgMarkup,
     VB: VB,
     PALETTES: PALETTES,
     buildTree: buildTree,

@@ -31,6 +31,7 @@
       v: 1,
       settings: {
         graceSec: E.DEFAULT_GRACE_SEC,
+        peerTimeoutSec: 12,
         mode: 'loose',
         season: 'summer',
         volume: 0.6,
@@ -74,6 +75,7 @@
   ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
     'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
     'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
+    'graceRow', 'strictRow', 'peerRow',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
@@ -136,7 +138,7 @@
       }) + ' · ' + E.fmtMinutes(s.minutes) + ' · ' + tag.name;
       html.push('<button class="tree-cell" data-id="' + s.id + '" title="' +
         title.replace(/"/g, '&quot;') + '">' +
-        F.markup(treeFor(s), 1) +
+        (F.hasArt(s.species) ? F.imgMarkup(s.species, 1) : F.markup(treeFor(s), 1)) +
         '<span class="dot" style="background:' + tag.color + '"></span></button>');
     }
     el.forestGrid.innerHTML = html.join('');
@@ -176,7 +178,70 @@
     });
   }
 
+  var GRACE_CHOICES = [15, 30, 60, 90, 120, 300];
+
+  function renderGraceRow() {
+    if (!el.graceRow) return;
+    el.graceRow.innerHTML = '';
+    GRACE_CHOICES.forEach(function (sec) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (state.settings.graceSec === sec ? ' on' : '');
+      b.textContent = sec + ' 秒';
+      b.addEventListener('click', function () {
+        state.settings.graceSec = sec;
+        save();
+        renderGraceRow();
+      });
+      el.graceRow.appendChild(b);
+    });
+  }
+
+  var PEER_CHOICES = [5, 8, 12, 20, 30, 60];
+
+  function renderPeerRow() {
+    if (!el.peerRow) return;
+    el.peerRow.innerHTML = '';
+    PEER_CHOICES.forEach(function (sec) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (state.settings.peerTimeoutSec === sec ? ' on' : '');
+      b.textContent = sec + ' 秒';
+      b.addEventListener('click', function () {
+        state.settings.peerTimeoutSec = sec;
+        save();
+        renderPeerRow();
+        if (room) room.peerTimeoutMs = sec * 1000;
+      });
+      el.peerRow.appendChild(b);
+    });
+  }
+
+  function renderStrictRow() {
+    if (!el.strictRow) return;
+    var opts = [
+      { v: 'loose', label: '关（只记录）' },
+      { v: 'strict', label: '开（超时就死）' }
+    ];
+    el.strictRow.innerHTML = '';
+    opts.forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (state.settings.mode === o.v ? ' on' : '');
+      b.textContent = o.label;
+      b.addEventListener('click', function () {
+        state.settings.mode = o.v;
+        save();
+        renderStrictRow();
+      });
+      el.strictRow.appendChild(b);
+    });
+  }
+
   function openMake() {
+    renderGraceRow();
+    renderStrictRow();
+    renderPeerRow();
     draft.minutes = 25;
     draft.season = state.settings.season;
     el.rangeMinutes.value = String(draft.minutes);
@@ -675,6 +740,8 @@
 
   function makeRoom() {
     var r = new roomApi.Room();
+    // 掉线判死阈值跟着设置走
+    r.peerTimeoutMs = (state.settings.peerTimeoutSec || 12) * 1000;
     r.onLine = function (line) {
       var p = line.split('|');
       if (p[0] === 'SIGNAL' && p[1]) { toast(r.peerName + '：' + p[1]); return; }
