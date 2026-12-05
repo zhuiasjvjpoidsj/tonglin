@@ -654,3 +654,14 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
 }
 .tl-del:hover { color: #d95c7a; }
+
+/* ---- 森林筛选 ---- */
+.forest-filter {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  scrollbar-width: none;
+}
+.forest-filter::-webkit-scrollbar { display: none; }
+.forest-filter .chip { flex: none; }

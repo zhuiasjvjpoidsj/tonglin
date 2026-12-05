@@ -74,7 +74,7 @@
   /* ---------------- DOM ---------------- */
 
   var el = {};
-  ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead',
+  ['statStreak', 'statToday', 'statCount', 'forestGrid', 'forestEmpty', 'forestHead', 'forestFilter',
     'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
     'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
     'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag', 'setGoal',
@@ -113,14 +113,47 @@
 
   /* ---------------- 主页 ---------------- */
 
+  // 森林筛选：null = 全部
+  var curFilter = null;
+
+  function renderForestFilter() {
+    if (!el.forestFilter) return;
+    var used = {};
+    (state.sessions || []).forEach(function (s) { if (s.status === 'done') used[s.tag] = true; });
+    var tags = E.allTags(state.settings.customTags).filter(function (t) { return used[t.id]; });
+
+    // 筛选的标签被删了，退回全部
+    if (curFilter && !used[curFilter]) curFilter = null;
+
+    el.forestFilter.innerHTML = '';
+    var opts = [{ id: null, name: '全部' }].concat(tags);
+    opts.forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (curFilter === o.id ? ' on' : '');
+      b.textContent = o.name;
+      b.onclick = function () {
+        curFilter = o.id;
+        renderForestFilter();
+        renderHome();
+      };
+      el.forestFilter.appendChild(b);
+    });
+  }
+
   function renderHome() {
+    renderForestFilter();
     var sum = E.summary(state.sessions, Date.now());
     el.statStreak.textContent = sum.streak;
     el.statToday.textContent = sum.todayMin + '/' + (state.settings.dailyGoalMin || 60);
     el.statCount.textContent = sum.doneCount;
 
     var done = state.sessions
-      .filter(function (s) { return s.status === 'done'; })
+      .filter(function (s) {
+        if (s.status !== 'done') return false;
+        if (curFilter && s.tag !== curFilter) return false;
+        return true;
+      })
       .sort(function (a, b) { return (b.endedAt || 0) - (a.endedAt || 0); })
       .slice(0, HOME_TREE_LIMIT);
 
@@ -128,12 +161,14 @@
 
     if (!done.length) {
       el.forestEmpty.style.display = 'block';
-      el.forestHead.textContent = '还没有树';
+      el.forestHead.textContent = curFilter ? '这个标签下还没有树' : '还没有树';
       return;
     }
 
     el.forestEmpty.style.display = 'none';
-    el.forestHead.textContent = '最近 ' + done.length + ' 棵 · 从新到旧';
+    el.forestHead.textContent = curFilter
+      ? ('这个标签下 ' + done.length + ' 棵')
+      : ('最近 ' + done.length + ' 棵 · 从新到旧');
 
     var html = [];
     for (var i = 0; i < done.length; i++) {

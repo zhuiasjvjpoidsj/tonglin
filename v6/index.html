@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=19">
+<link rel="stylesheet" href="src/style.css?v=20">
 </head>
 <body data-season="summer">
 
@@ -33,6 +33,7 @@
 
   <section class="forest-wrap">
     <div class="forest-head" id="forestHead">还没有树</div>
+    <div class="forest-filter" id="forestFilter"></div>
     <div class="forest-grid" id="forestGrid"></div>
     <div class="empty-forest" id="forestEmpty">
       <span class="seed">◦</span>
@@ -374,14 +375,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=19"></script>
-<script src="src/room.js?v=19"></script>
-<script src="src/engine.js?v=19"></script>
-<script src="src/forest.js?v=19"></script>
-<script src="src/audio.js?v=19"></script>
-<script src="src/account.js?v=19"></script>
-<script src="src/stats.js?v=19"></script>
-<script src="src/app.js?v=19"></script>
+<script src="src/mqtt-ws.js?v=20"></script>
+<script src="src/room.js?v=20"></script>
+<script src="src/engine.js?v=20"></script>
+<script src="src/forest.js?v=20"></script>
+<script src="src/audio.js?v=20"></script>
+<script src="src/account.js?v=20"></script>
+<script src="src/stats.js?v=20"></script>
+<script src="src/app.js?v=20"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {
