@@ -985,21 +985,46 @@
     reader.onload = function () {
       var d;
       try { d = JSON.parse(reader.result); } catch (e2) { toast('这个文件读不出来'); return; }
-      if (!d || !Array.isArray(d.sessions)) { toast('不是同林的备份文件'); return; }
-      if (!confirm('会用备份里的 ' + d.sessions.length + ' 条记录，覆盖现在的 ' + (state.sessions || []).length + ' 条。继续？')) {
+      if (!d || !Array.isArray(d.sessions)) { toast('不是同林的记录文件'); return; }
+
+      var cur = state.sessions || [];
+      if (!confirm('把文件里的 ' + d.sessions.length + ' 条记录并进来？\n重的不重复加，现在这 ' + cur.length + ' 条都留着。')) {
         el.fileImport.value = '';
         return;
       }
-      state.sessions = d.sessions;
-      if (Array.isArray(d.friends)) state.friends = d.friends;
-      if (d.settings && typeof d.settings === 'object') {
-        state.settings = Object.assign({}, state.settings, d.settings);
+
+      // 按 id 去重合并：电脑导出的和手机导出的能拼到一起
+      var haveId = {};
+      cur.forEach(function (s) { if (s && s.id) haveId[s.id] = true; });
+      var added = 0, dup = 0;
+      d.sessions.forEach(function (s) {
+        if (!s || !s.id) return;
+        if (haveId[s.id]) { dup++; return; }
+        haveId[s.id] = true;
+        cur.push(s);
+        added++;
+      });
+      state.sessions = cur;
+
+      // 好友也按身份码并
+      var fAdded = 0;
+      if (Array.isArray(d.friends)) {
+        state.friends = state.friends || [];
+        var haveCode = {};
+        state.friends.forEach(function (f) { if (f && f.code) haveCode[f.code] = true; });
+        d.friends.forEach(function (f) {
+          if (!f || !f.code || haveCode[f.code]) return;
+          haveCode[f.code] = true;
+          state.friends.push(f);
+          fAdded++;
+        });
       }
+
       save();
       renderHome();
       renderAccount();
       el.fileImport.value = '';
-      toast('恢复好了');
+      toast('加了 ' + added + ' 条' + (dup ? '，跳过 ' + dup + ' 条已有的' : '') + (fAdded ? '，好友 +' + fAdded : ''));
     };
     reader.onerror = function () { toast('读文件出错'); };
     reader.readAsText(f);
