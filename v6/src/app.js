@@ -83,6 +83,7 @@
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
     'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
+    'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -593,6 +594,55 @@
   });
 
   // 时间历程：按天分组，新的在上
+  // 标签页：每个标签的累计时长与次数，按多的在前
+  function renderTagsPage() {
+    if (!el.tagsList) return;
+    var agg = {};
+    (state.sessions || []).forEach(function (s) {
+      if (s.status !== 'done') return;
+      var a = agg[s.tag] || (agg[s.tag] = { min: 0, count: 0 });
+      a.min += s.minutes;
+      a.count += 1;
+    });
+
+    var rows = [];
+    E.allTags(state.settings.customTags).forEach(function (t) {
+      var a = agg[t.id];
+      if (a) rows.push({ tag: t, min: a.min, count: a.count });
+    });
+    rows.sort(function (a, b) { return b.min - a.min; });
+
+    if (!rows.length) {
+      el.tagsList.innerHTML = '<div class="tl-empty">还没有记录</div>';
+      el.tagsSummary.textContent = '—';
+      return;
+    }
+
+    var total = 0;
+    rows.forEach(function (r) { total += r.min; });
+    el.tagsSummary.textContent = '共 ' + total + ' 分钟 · ' + rows.length + ' 个标签用过';
+
+    var html = '';
+    rows.forEach(function (r) {
+      var pct = total > 0 ? Math.round(r.min * 100 / total) : 0;
+      var w = total > 0 ? Math.max(2, Math.round(r.min * 100 / rows[0].min)) : 0;
+      html += '<div class="tag-row">' +
+        '<div class="tag-head">' +
+        '<span class="tl-dot" style="background:' + r.tag.color + '"></span>' +
+        '<span class="tag-name">' + r.tag.name + '</span>' +
+        '<span class="tag-num">' + r.min + ' 分钟 · ' + r.count + ' 次 · ' + pct + '%</span>' +
+        '</div>' +
+        '<div class="tag-bar"><i style="width:' + w + '%;background:' + r.tag.color + '"></i></div>' +
+        '</div>';
+    });
+    el.tagsList.innerHTML = html;
+  }
+
+  if (el.btnTags) el.btnTags.addEventListener('click', function () {
+    renderTagsPage();
+    openSheet(el.sheetTags);
+  });
+
   function renderTimeline() {
     if (!el.timelineList) return;
     var list = (state.sessions || []).filter(function (s) { return s.status !== 'running'; });
@@ -728,7 +778,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline, el.sheetTags].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {

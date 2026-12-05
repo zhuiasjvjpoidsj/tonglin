@@ -619,3 +619,11 @@ input[type="range"]::-webkit-slider-thumb {
 .tl-min { font-variant-numeric: tabular-nums; color: var(--ink-faint, rgba(0,0,0,0.5)); }
 .tl-state { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.4)); width: 52px; text-align: right; }
 .tl-empty { text-align: center; color: var(--ink-faint, rgba(0,0,0,0.4)); padding: 40px 0; font-size: 14px; }
+
+/* ---- 标签页 ---- */
+.tag-row { margin-bottom: 16px; }
+.tag-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+.tag-name { flex: 1; }
+.tag-num { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.45)); font-variant-numeric: tabular-nums; }
+.tag-bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,0.06); overflow: hidden; }
+.tag-bar i { display: block; height: 100%; border-radius: 4px; }
