@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=28">
+<link rel="stylesheet" href="src/style.css?v=29">
 </head>
 <body data-season="summer">
 
@@ -272,6 +272,7 @@
   <div class="sheet-handle"></div>
   <h2>统计</h2>
   <div class="sub" id="statsSummary">—</div>
+  <div class="sub" id="statsCompare" style="margin-top:-10px;margin-bottom:14px"></div>
 
   <div class="stats-block">
     <div class="stats-label">最近 7 天</div>
@@ -425,14 +426,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=28"></script>
-<script src="src/room.js?v=28"></script>
-<script src="src/engine.js?v=28"></script>
-<script src="src/forest.js?v=28"></script>
-<script src="src/audio.js?v=28"></script>
-<script src="src/account.js?v=28"></script>
-<script src="src/stats.js?v=28"></script>
-<script src="src/app.js?v=28"></script>
+<script src="src/mqtt-ws.js?v=29"></script>
+<script src="src/room.js?v=29"></script>
+<script src="src/engine.js?v=29"></script>
+<script src="src/forest.js?v=29"></script>
+<script src="src/audio.js?v=29"></script>
+<script src="src/account.js?v=29"></script>
+<script src="src/stats.js?v=29"></script>
+<script src="src/app.js?v=29"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

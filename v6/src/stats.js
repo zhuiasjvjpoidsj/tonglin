@@ -65,6 +65,31 @@
     return out;
   }
 
+  // 本周 vs 上周：都是滚动 7 天（今天往前 7 天 vs 再往前 7 天）
+  function weekCompare(sessions, nowTs) {
+    var now = nowTs == null ? Date.now() : nowTs;
+    var today = dayStart(now);
+    var thisFrom = today - 6 * DAY;
+    var thisTo = today + DAY;
+    var lastFrom = today - 13 * DAY;
+    var lastTo = today - 6 * DAY;
+
+    var cur = 0, prev = 0;
+    (sessions || []).forEach(function (s) {
+      if (s.status !== 'done') return;
+      var t = dayStart(s.endedAt == null ? s.endsAt : s.endedAt);
+      if (t >= thisFrom && t < thisTo) cur += s.minutes;
+      else if (t >= lastFrom && t < lastTo) prev += s.minutes;
+    });
+
+    return {
+      thisWeek: cur,
+      lastWeek: prev,
+      diff: cur - prev,
+      pct: prev > 0 ? Math.round((cur - prev) * 100 / prev) : (cur > 0 ? 100 : 0)
+    };
+  }
+
   // 汇总：最近 7 天总和、单日最高
   function summary(sessions, nowTs) {
     var wk = weekMinutes(sessions, nowTs);
@@ -220,6 +245,7 @@
 
   var api = {
     weekMinutes: weekMinutes,
+    weekCompare: weekCompare,
     yearHeat: yearHeat,
     tagBreakdown: tagBreakdown,
     summary: summary,

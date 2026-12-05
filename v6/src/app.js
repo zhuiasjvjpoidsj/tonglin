@@ -88,6 +88,7 @@
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
     'btnTags', 'sheetTags', 'tagsList', 'tagsSummary',
     'btnAch', 'sheetAch', 'achList', 'achSummary',
+    'statsCompare',
     'btnExport', 'btnImport', 'fileImport', 'btnCsv',
     'sheetText', 'txtTitle', 'txtHint', 'txtBody', 'txtCopy', 'sheetRoom',
     'btnFriends', 'sheetFriends', 'friendsList', 'friendsSummary',
@@ -1168,6 +1169,18 @@
 
     var sum = S.summary(state.sessions);
     el.statsSummary.textContent = '最近 7 天共 ' + sum.weekTotal + ' 分钟 · 单日最高 ' + sum.bestDay + ' 分钟';
+
+    if (el.statsCompare) {
+      var cmp = S.weekCompare(state.sessions);
+      if (cmp.lastWeek > 0) {
+        el.statsCompare.textContent = '上周 ' + cmp.lastWeek + ' 分钟 · ' +
+          (cmp.diff >= 0 ? '比它多 ' : '比它少 ') + Math.abs(cmp.diff) + ' 分钟';
+      } else if (cmp.thisWeek > 0) {
+        el.statsCompare.textContent = '上周还没种';
+      } else {
+        el.statsCompare.textContent = '';
+      }
+    }
 
     var wk = document.getElementById('statsWeek');
     if (wk && wk.getContext) {
