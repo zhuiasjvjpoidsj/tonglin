@@ -59,15 +59,24 @@ body {
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
+
+/* iOS：输入框字号小于 16px，聚焦时整页会被放大一下 */
+input[type="text"], input[type="tel"] { font-size: 16px !important; }
+
+button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 button { font-family: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
 
 .app {
   max-width: 720px;
   margin: 0 auto;
-  padding: 18px 18px 120px;
+  padding: calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* ---------- 顶栏 ---------- */
@@ -390,7 +399,7 @@ input[type="range"]::-webkit-slider-thumb {
   display: none;
   flex-direction: column;
   align-items: center;
-  padding: 26px 22px calc(26px + env(safe-area-inset-bottom));
+  padding: calc(26px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left));
 }
 .focus.open { display: flex; }
 

@@ -109,8 +109,14 @@
     return treeCache[key];
   }
 
+  var SEASON_THEME = { spring: '#eef3e4', summer: '#dfecdf', autumn: '#f6ead8', winter: '#e6edf4' };
+
   function applySeason() {
-    document.body.setAttribute('data-season', state.settings.season);
+    var se = state.settings.season;
+    document.body.setAttribute('data-season', se);
+    // 主屏 App 顶部的状态栏底色跟着季节走
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && SEASON_THEME[se]) meta.setAttribute('content', SEASON_THEME[se]);
   }
 
   /* ---------------- 主页 ---------------- */
@@ -528,6 +534,14 @@
       live.session.resumeAt = Date.now();
       save();
     }
+  });
+
+  // 断网 / 恢复：说一声，别让人对着没反应的联机按钮猜
+  window.addEventListener('offline', function () {
+    toast('断网了：单人专注照常，联机不行');
+  });
+  window.addEventListener('online', function () {
+    toast('网络回来了');
   });
 
   el.btnGiveUp.addEventListener('click', function () {

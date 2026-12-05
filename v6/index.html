@@ -7,10 +7,20 @@
 <title>同林</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
+<!-- iOS 主屏启动图：尺寸必须和媒体查询精确对上，差一像素 iOS 就不显示 -->
+<link rel="apple-touch-startup-image" href="splash/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="splash/splash-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="splash/splash-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=22">
+<link rel="stylesheet" href="src/style.css?v=23">
 </head>
 <body data-season="summer">
 
@@ -388,14 +398,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=22"></script>
-<script src="src/room.js?v=22"></script>
-<script src="src/engine.js?v=22"></script>
-<script src="src/forest.js?v=22"></script>
-<script src="src/audio.js?v=22"></script>
-<script src="src/account.js?v=22"></script>
-<script src="src/stats.js?v=22"></script>
-<script src="src/app.js?v=22"></script>
+<script src="src/mqtt-ws.js?v=23"></script>
+<script src="src/room.js?v=23"></script>
+<script src="src/engine.js?v=23"></script>
+<script src="src/forest.js?v=23"></script>
+<script src="src/audio.js?v=23"></script>
+<script src="src/account.js?v=23"></script>
+<script src="src/stats.js?v=23"></script>
+<script src="src/app.js?v=23"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {
