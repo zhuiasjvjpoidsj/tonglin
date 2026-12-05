@@ -58,7 +58,8 @@ else if (!(idx[0] < idx[1] && idx[1] < idx[2] && idx[2] < idx[3])) fail('脚本�
 else ok('脚本顺序 ' + scripts.join(' → '));
 
 // 5. 检查 app.js 里引用的 el.xxx 是否都在清单里
-const usedEls = new Set([...app.matchAll(/el\.([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
+// 前面加 \b：避开 peerEl.xxx / del.xxx 这种变量名尾巴
+const usedEls = new Set([...app.matchAll(/\bel\.([A-Za-z_$][\w$]*)/g)].map(m => m[1]));
 const declared = new Set(wantedIds);
 const undeclared = [...usedEls].filter(n => !declared.has(n));
 if (undeclared.length) fail('app.js 用了没在清单里声明的 el.xxx：' + undeclared.join(', '));

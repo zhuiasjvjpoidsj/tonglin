@@ -41,7 +41,8 @@
         soundOn: true,
         nickname: ''
       },
-      sessions: []
+      sessions: [],
+      friends: []
     };
   }
 
@@ -54,6 +55,7 @@
       if (!parsed || typeof parsed !== 'object') return d;
       d.settings = Object.assign(d.settings, parsed.settings || {});
       d.sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+      d.friends = Array.isArray(parsed.friends) ? parsed.friends : [];
     } catch (e) {
       return defaults();
     }
@@ -88,6 +90,8 @@
     'btnAch', 'sheetAch', 'achList', 'achSummary',
     'btnExport', 'btnImport', 'fileImport', 'btnCsv',
     'sheetText', 'txtTitle', 'txtHint', 'txtBody', 'txtCopy', 'sheetRoom',
+    'btnFriends', 'sheetFriends', 'friendsList', 'friendsSummary',
+    'friendCode', 'friendName', 'btnAddFriend',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -696,6 +700,103 @@
     toast('已清空，可以重新设置');
   });
 
+  /* ---------------- 好友 ---------------- */
+
+  function renderFriends() {
+    var A2 = window.TL.account;
+    var a = A2 && A2.load();
+    var list = state.friends || [];
+    var me = a ? A2.fmtCode(a.code) : '';
+
+    if (el.friendsSummary) {
+      if (!list.length) el.friendsSummary.textContent = me ? ('我的码 ' + me + ' · 还没加好友') : '还没加好友';
+      else el.friendsSummary.textContent = '共 ' + list.length + ' 位' + (me ? ' · 我的码 ' + me : '');
+    }
+
+    if (!el.friendsList) return;
+    el.friendsList.innerHTML = '';
+
+    if (!list.length) {
+      var tip = document.createElement('div');
+      tip.className = 'tl-empty';
+      tip.textContent = a ? '把对方的身份码填在下面，加进来' : '先在 👤 里设个账号，再去问对方要码';
+      el.friendsList.appendChild(tip);
+      return;
+    }
+
+    list.forEach(function (f) {
+      var row = document.createElement('div');
+      row.className = 'tl-item';
+
+      var main = document.createElement('div');
+      main.className = 'tl-tag';
+
+      var n = document.createElement('div');
+      n.textContent = f.name || f.code;
+
+      var c = document.createElement('div');
+      c.style.cssText = 'font-size:12px;color:var(--ink-faint);font-variant-numeric:tabular-nums';
+      c.textContent = (A2 && A2.fmtCode) ? A2.fmtCode(f.code) : f.code;
+
+      main.appendChild(n);
+      main.appendChild(c);
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'tl-del';
+      del.textContent = '×';
+      del.setAttribute('data-del', f.code);
+
+      row.appendChild(main);
+      row.appendChild(del);
+      el.friendsList.appendChild(row);
+    });
+  }
+
+  if (el.btnFriends) el.btnFriends.addEventListener('click', function () {
+    renderFriends();
+    openSheet(el.sheetFriends);
+  });
+
+  if (el.friendsList) el.friendsList.addEventListener('click', function (ev) {
+    var t = ev.target;
+    var b = (t && t.closest) ? t.closest('.tl-del') : null;
+    if (!b) return;
+    var code = b.getAttribute('data-del');
+    var f = (state.friends || []).filter(function (x) { return x.code === code; })[0];
+    if (!f) return;
+    if (!confirm('把「' + (f.name || code) + '」从好友里删掉？')) return;
+    state.friends = state.friends.filter(function (x) { return x.code !== code; });
+    save();
+    renderFriends();
+    toast('删掉了');
+  });
+
+  if (el.btnAddFriend) el.btnAddFriend.addEventListener('click', function () {
+    var A2 = window.TL.account;
+    if (!A2) { toast('账号模块没加载'); return; }
+
+    var code = (el.friendCode.value || '').trim().toUpperCase().replace(/\s/g, '');
+    if (!A2.looksLikeCode(code)) { toast('身份码是 8 位，只能是大写字母和数字'); return; }
+
+    var me = A2.load();
+    if (me && me.code === code) { toast('这是你自己的身份码'); return; }
+
+    state.friends = state.friends || [];
+    for (var i = 0; i < state.friends.length; i++) {
+      if (state.friends[i].code === code) { toast('这个码已经在好友列表里了'); return; }
+    }
+
+    var name = (el.friendName.value || '').trim();
+    state.friends.push({ code: code, name: name || code, addedAt: Date.now() });
+    save();
+
+    el.friendCode.value = '';
+    el.friendName.value = '';
+    renderFriends();
+    toast('加好了');
+  });
+
   // 时间历程：按天分组，新的在上
   // 标签页：每个标签的累计时长与次数，按多的在前
   // 成就：六项，判定口径和桌面版一致
@@ -811,7 +912,8 @@
       v: 1,
       exportedAt: Date.now(),
       sessions: state.sessions || [],
-      settings: state.settings || {}
+      settings: state.settings || {},
+      friends: state.friends || []
     };
     var text = JSON.stringify(data, null, 2);
     var name = 'tonglin-backup-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -882,11 +984,13 @@
         return;
       }
       state.sessions = d.sessions;
+      if (Array.isArray(d.friends)) state.friends = d.friends;
       if (d.settings && typeof d.settings === 'object') {
         state.settings = Object.assign({}, state.settings, d.settings);
       }
       save();
       renderHome();
+      renderAccount();
       el.fileImport.value = '';
       toast('恢复好了');
     };
@@ -1114,7 +1218,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline, el.sheetTags, el.sheetAch].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetFriends, el.sheetTimeline, el.sheetTags, el.sheetAch, el.sheetText, el.sheetRoom].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
@@ -1175,7 +1279,19 @@
   function myName() {
     var i2 = document.getElementById('roomName');
     var v = i2 && i2.value.trim();
-    return v || '我';
+    if (v) return v;
+    var A2 = window.TL.account;
+    var a = A2 && A2.load ? A2.load() : null;
+    if (a && a.nickname) return a.nickname;
+    return '我';
+  }
+
+  // 自己是哪个：有账号就用身份码，没有就随机一个。用身份码对方才认得出你。
+  function myIdentityCode() {
+    var A2 = window.TL.account;
+    var a = A2 && A2.load ? A2.load() : null;
+    if (a && a.code) return a.code;
+    return 'u' + Math.random().toString(36).slice(2, 8);
   }
 
   // 邀请链接：对方点开就带着房间码进来
@@ -1297,7 +1413,7 @@
     var code = roomApi.newCode();
     setRoomStatus('正在连接公共服务器…');
     var r = makeRoom();
-    r.host(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), function (ok) {
+    r.host(code, myIdentityCode(), myName(), function (ok) {
       if (!ok) { setRoomStatus('连不上公共服务器，检查网络'); r.close(); return; }
       room = r;
       showRoom(code, true);
@@ -1328,7 +1444,7 @@
       showRoom(code, false);
       setRoomStatus('进去了：' + name);
     };
-    r.join(code, 'u' + Math.random().toString(36).slice(2, 8), myName(), 12000, function (ok, err) {
+    r.join(code, myIdentityCode(), myName(), 12000, function (ok, err) {
       if (!ok) {
         setRoomStatus(err || '没人应答');
         toast(err || '没人应答');

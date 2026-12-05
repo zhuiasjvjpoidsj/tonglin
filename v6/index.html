@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=24">
+<link rel="stylesheet" href="src/style.css?v=25">
 </head>
 <body data-season="summer">
 
@@ -31,6 +31,7 @@
     <button class="icon-btn" id="btnAch" aria-label="成就">🏆</button>
     <button class="icon-btn" id="btnTags" aria-label="标签">🏷</button>
     <button class="icon-btn" id="btnTimeline" aria-label="时间历程">📋</button>
+    <button class="icon-btn" id="btnFriends" aria-label="好友">👥</button>
     <button class="icon-btn" id="btnAccount" aria-label="账号">👤</button>
     <button class="icon-btn" id="btnSettings" aria-label="设置">⚙</button>
   </header>
@@ -200,6 +201,28 @@
     <div style="height:10px"></div>
     <button class="wide danger" id="accReset">换一个账号</button>
   </div>
+</div>
+
+<!-- 好友 -->
+<div class="sheet" id="sheetFriends">
+  <div class="sheet-handle"></div>
+  <h2>好友</h2>
+  <div class="sub" id="friendsSummary">—</div>
+  <div id="friendsList"></div>
+
+  <div class="field" style="margin-top:16px">
+    <div class="field-label"><span>加好友</span></div>
+    <input id="friendCode" type="text" maxlength="10" placeholder="对方的 8 位身份码"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);text-transform:uppercase">
+    <div style="height:8px"></div>
+    <input id="friendName" type="text" maxlength="12" placeholder="他叫什么（可以不填）"
+      style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line)">
+    <div style="height:10px"></div>
+    <button class="wide" id="btnAddFriend" type="button">加进来</button>
+  </div>
+
+  <div style="height:10px"></div>
+  <button class="wide ghost" data-close>收起</button>
 </div>
 
 <!-- 成就 -->
@@ -402,14 +425,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=24"></script>
-<script src="src/room.js?v=24"></script>
-<script src="src/engine.js?v=24"></script>
-<script src="src/forest.js?v=24"></script>
-<script src="src/audio.js?v=24"></script>
-<script src="src/account.js?v=24"></script>
-<script src="src/stats.js?v=24"></script>
-<script src="src/app.js?v=24"></script>
+<script src="src/mqtt-ws.js?v=25"></script>
+<script src="src/room.js?v=25"></script>
+<script src="src/engine.js?v=25"></script>
+<script src="src/forest.js?v=25"></script>
+<script src="src/audio.js?v=25"></script>
+<script src="src/account.js?v=25"></script>
+<script src="src/stats.js?v=25"></script>
+<script src="src/app.js?v=25"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {
