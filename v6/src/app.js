@@ -78,6 +78,7 @@
     'btnStart', 'btnSettings', 'sheetMake', 'sheetMask', 'draftMinutes',
     'draftMinutesLabel', 'rangeMinutes', 'tagsRow', 'speciesRow', 'seasonRow', 'soundRow',
     'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag', 'setGoal',
+    'speciesPreview',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
@@ -306,6 +307,18 @@
     el.tagsRow.appendChild(add);
   }
 
+  // 选树种时给个预览，别只显示名字
+  function renderSpeciesPreview() {
+    if (!el.speciesPreview) return;
+    var id = draft.species || 'oak';
+    el.speciesPreview.innerHTML = '';
+    var img = document.createElement('img');
+    img.className = 'species-preview-img';
+    img.alt = '';
+    img.src = 'src/trees/' + id + '_mature.png';
+    el.speciesPreview.appendChild(img);
+  }
+
   function openMake() {
     renderGraceRow();
     renderStrictRow();
@@ -315,7 +328,11 @@
     el.rangeMinutes.value = String(draft.minutes);
     el.draftMinutes.textContent = draft.minutes;
     renderTagsChips();
-    buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) { draft.species = id; });
+    buildChips(el.speciesRow, E.SPECIES, draft.species, function (id) {
+      draft.species = id;
+      renderSpeciesPreview();
+    });
+    renderSpeciesPreview();
     buildChips(el.seasonRow, E.SEASONS, draft.season, function (id) { draft.season = id; });
     buildChips(el.soundRow, [
       { id: 'none', name: '安静' },
