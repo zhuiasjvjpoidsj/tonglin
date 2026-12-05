@@ -784,6 +784,7 @@
         '<span class="tl-tag">' + tag.name + '</span>' +
         '<span class="tl-min">' + E.fmtMinutes(s.minutes) + '</span>' +
         '<span class="tl-state">' + state3 + '</span>' +
+        '<button class="tl-del" data-del="' + s.id + '" title="删掉这条">×</button>' +
         '</div>';
     });
     el.timelineList.innerHTML = html;

@@ -643,3 +643,14 @@ input[type="range"]::-webkit-slider-thumb {
 .ach-desc { font-size: 12px; color: var(--ink-faint, rgba(0,0,0,0.5)); margin-bottom: 8px; }
 .ach-bar { height: 6px; border-radius: 3px; background: rgba(0,0,0,0.07); overflow: hidden; }
 .ach-bar i { display: block; height: 100%; background: var(--accent, #3f7d5a); border-radius: 3px; }
+
+.tl-del {
+  border: none;
+  background: transparent;
+  color: var(--ink-faint, rgba(0,0,0,0.3));
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.tl-del:hover { color: #d95c7a; }
