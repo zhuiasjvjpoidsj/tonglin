@@ -523,15 +523,49 @@
     el.resultStage.innerHTML = '';
     var m = F.mount(el.resultStage, treeFor(s), { progress: 1 });
     m.paint(1);
-    el.resultTitle.textContent = E.speciesById(s.species).name;
-    el.resultDesc.textContent = new Date(s.endedAt || s.endsAt).toLocaleString('zh-CN');
-    el.resultDetail.innerHTML = [
+
+    var sp = E.speciesById(s.species);
+    el.resultTitle.textContent = (sp && sp.name) || s.species || '一棵树';
+
+    var endTs = s.endedAt || s.endsAt;
+    var endD = new Date(endTs);
+    el.resultDesc.textContent = endD.toLocaleString('zh-CN');
+
+    var seasonName = (E.SEASONS.filter(function (x) { return x.id === s.season; })[0] || {}).name || s.season;
+    var stateText = s.status === 'done' ? '长成' : (s.status === 'failed' ? '没长成' : '放弃');
+
+    var rows = [
       ['时长', E.fmtMinutes(s.minutes)],
       ['标签', tag.name],
-      ['季节', (E.SEASONS.filter(function (x) { return x.id === s.season; })[0] || {}).name || s.season]
-    ].map(function (r) {
+      ['季节', seasonName],
+      ['结果', stateText]
+    ];
+
+    // 开始与结束时间
+    if (s.startedAt) {
+      var st = new Date(s.startedAt);
+      rows.push(['开始', ('0' + st.getHours()).slice(-2) + ':' + ('0' + st.getMinutes()).slice(-2)]);
+      var mins = Math.round((endTs - s.startedAt) / 60000);
+      if (mins > 0) rows.push(['实际用了', mins + ' 分钟']);
+    }
+
+    // 离开记录
+    var awaySec = Math.round((s.awayMs || 0) / 1000);
+    if (awaySec > 0) {
+      rows.push(['离开过', awaySec + ' 秒 · ' + (s.awayCount || 0) + ' 次']);
+    }
+
+    // 为什么没长成
+    if (s.status === 'failed') {
+      var reason = s.failReason === 'peer_lost' ? '对方掉线了'
+        : (s.failReason === 'away' ? '离开太久' : (s.failReason || '中断'));
+      rows.push(['原因', reason]);
+    }
+
+    el.resultDetail.innerHTML = rows.map(function (r) {
       return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
     }).join('');
+
     el.btnAgain.textContent = '再种一棵';
     openSheet(el.sheetResult);
   }
