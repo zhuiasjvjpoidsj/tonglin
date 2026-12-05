@@ -82,6 +82,7 @@
     'btnAgain', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
     'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
+    'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -591,6 +592,54 @@
     toast('已清空，可以重新设置');
   });
 
+  // 时间历程：按天分组，新的在上
+  function renderTimeline() {
+    if (!el.timelineList) return;
+    var list = (state.sessions || []).filter(function (s) { return s.status !== 'running'; });
+    list.sort(function (a, b) { return (b.endedAt || b.endsAt) - (a.endedAt || a.endsAt); });
+
+    if (!list.length) {
+      el.timelineList.innerHTML = '<div class="tl-empty">还没有记录，去开一局吧</div>';
+      el.timelineSummary.textContent = '—';
+      return;
+    }
+
+    var totalMin = 0, daySet = {};
+    list.forEach(function (s) {
+      if (s.status === 'done') totalMin += s.minutes;
+      var d = new Date(s.endedAt || s.endsAt);
+      daySet[d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()] = true;
+    });
+    el.timelineSummary.textContent = '共 ' + list.length + ' 条 · ' + Object.keys(daySet).length + ' 天 · 长成共 ' + totalMin + ' 分钟';
+
+    var html = '', lastDay = '';
+    list.forEach(function (s) {
+      var d = new Date(s.endedAt || s.endsAt);
+      var dk = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+      if (dk !== lastDay) {
+        lastDay = dk;
+        html += '<div class="tl-day">' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日</div>';
+      }
+      var tag = E.tagById(s.tag, state.settings.customTags);
+      var ok = s.status === 'done';
+      var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+      var state3 = ok ? '长成' : (s.status === 'failed' ? '没长成' : '放弃');
+      html += '<div class="tl-item' + (ok ? '' : ' tl-fail') + '">' +
+        '<span class="tl-time">' + hh + ':' + mm + '</span>' +
+        '<span class="tl-dot" style="background:' + tag.color + '"></span>' +
+        '<span class="tl-tag">' + tag.name + '</span>' +
+        '<span class="tl-min">' + E.fmtMinutes(s.minutes) + '</span>' +
+        '<span class="tl-state">' + state3 + '</span>' +
+        '</div>';
+    });
+    el.timelineList.innerHTML = html;
+  }
+
+  if (el.btnTimeline) el.btnTimeline.addEventListener('click', function () {
+    renderTimeline();
+    openSheet(el.sheetTimeline);
+  });
+
   function renderStats() {
     var S = window.TL.stats;
     if (!S) return;
@@ -679,7 +728,7 @@
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount].forEach(closeSheet);
+    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetTimeline].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
