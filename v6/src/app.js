@@ -82,7 +82,7 @@
     'graceRow', 'strictRow', 'peerRow', 'customTagsRow', 'newTagName', 'btnAddTag', 'setGoal',
     'speciesPreview',
     'btnOk', 'sheetResult', 'resultStage', 'resultTitle', 'resultDesc', 'resultDetail',
-    'btnAgain', 'btnShare', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
+    'btnAgain', 'btnShare', 'btnWeekCard', 'btnBackHome', 'focus', 'focusTime', 'focusMeta', 'focusStage', 'focusTag',
     'focusSeed', 'awayBanner', 'btnGiveUp', 'sheetSettings', 'setGrace', 'setVolume',
     'setVolumeLabel', 'setSeason', 'btnClear', 'btnCloseSettings', 'toast', 'focusMode', 'sheetStats', 'statsSummary',
     'btnTimeline', 'sheetTimeline', 'timelineList', 'timelineSummary',
@@ -1081,6 +1081,155 @@
 
   var lastResult = null;
 
+  /* ---------------- 周回顾 ---------------- */
+
+  // 本周（滚动 7 天）的回顾数据
+  function weekReviewData() {
+    var now = Date.now();
+    var today = new Date(now);
+    var todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    var DAY = 86400000;
+    var from = todayStart - 6 * DAY;
+    var to = todayStart + DAY;
+
+    var done = [];
+    (state.sessions || []).forEach(function (s) {
+      if (s.status !== 'done') return;
+      var t = s.endedAt == null ? s.endsAt : s.endedAt;
+      var d = new Date(t);
+      var ds = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      if (ds >= from && ds < to) done.push(s);
+    });
+
+    var total = 0, longest = 0, best = null, byTag = {};
+    done.forEach(function (s) {
+      total += s.minutes;
+      if (s.minutes > longest) { longest = s.minutes; best = s; }
+      byTag[s.tag] = (byTag[s.tag] || 0) + s.minutes;
+    });
+
+    var topTag = null;
+    for (var k in byTag) {
+      if (Object.prototype.hasOwnProperty.call(byTag, k)) {
+        if (!topTag || byTag[k] > byTag[topTag]) topTag = k;
+      }
+    }
+
+    var lastWeek = 0;
+    if (window.TL.stats && window.TL.stats.weekCompare) {
+      lastWeek = window.TL.stats.weekCompare(state.sessions).lastWeek;
+    }
+
+    return {
+      count: done.length,
+      total: total,
+      longest: longest,
+      best: best,
+      topTag: topTag,
+      lastWeek: lastWeek,
+      diff: total - lastWeek
+    };
+  }
+
+  // 周回顾卡：跟单棵树的卡同一套配色，布局另排
+  function drawWeekCard() {
+    var r = weekReviewData();
+    var W = 1080, H = 1440;
+    var cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    var g = cv.getContext('2d');
+
+    var season = state.settings.season || 'summer';
+    var pair = SEASON_BG[season] || SEASON_BG.summer;
+    var lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, pair[0]);
+    lg.addColorStop(1, pair[1]);
+    g.fillStyle = lg;
+    g.fillRect(0, 0, W, H);
+    g.textAlign = 'center';
+
+    g.fillStyle = '#5d6b64';
+    g.font = '400 44px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText('这 一 周', W / 2, H * 0.09);
+
+    var sp = (r.best && r.best.species) || 'oak';
+    var im = treeImage(sp);
+    if (im && im.complete && im.naturalWidth > 0) {
+      var boxH = H * 0.48;
+      var scale = boxH / im.naturalHeight;
+      var tw = im.naturalWidth * scale, th = boxH;
+      if (tw > W * 0.8) {
+        scale = (W * 0.8) / im.naturalWidth;
+        tw = W * 0.8;
+        th = im.naturalHeight * scale;
+      }
+      g.drawImage(im, (W - tw) / 2, H * 0.15 + (boxH - th) / 2, tw, th);
+    }
+
+    g.fillStyle = '#1f2a26';
+    g.font = '600 92px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText(r.count + ' 棵树 · ' + r.total + ' 分钟', W / 2, H * 0.715);
+
+    var cmpText;
+    if (r.lastWeek > 0) {
+      cmpText = r.diff >= 0 ? ('比上周多 ' + r.diff + ' 分钟') : ('比上周少 ' + (-r.diff) + ' 分钟');
+    } else if (r.total > 0) {
+      cmpText = '上周还没种';
+    } else {
+      cmpText = '这周还没开始';
+    }
+    g.fillStyle = '#5d6b64';
+    g.font = '400 46px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText(cmpText, W / 2, H * 0.775);
+
+    var line3 = [];
+    if (r.longest > 0) line3.push('最长一次 ' + r.longest + ' 分钟');
+    if (r.topTag) {
+      var tg = E.tagById(r.topTag, state.settings.customTags);
+      line3.push('主要在做' + tg.name);
+    }
+    if (line3.length) {
+      g.fillStyle = '#93a09a';
+      g.font = '400 36px "PingFang SC","Microsoft YaHei",sans-serif';
+      g.fillText(line3.join(' · '), W / 2, H * 0.835);
+    }
+
+    var endD = new Date();
+    var startD = new Date(endD.getTime() - 6 * 86400000);
+    g.fillStyle = '#93a09a';
+    g.font = '400 32px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText((startD.getMonth() + 1) + ' 月 ' + startD.getDate() + ' 日 — ' +
+      (endD.getMonth() + 1) + ' 月 ' + endD.getDate() + ' 日', W / 2, H * 0.885);
+
+    g.fillStyle = '#3f7d5a';
+    g.font = '600 38px "PingFang SC","Microsoft YaHei",sans-serif';
+    g.fillText('同林 · 一起种一棵', W / 2, H * 0.935);
+
+    return cv;
+  }
+
+  if (el.btnWeekCard) el.btnWeekCard.addEventListener('click', function () {
+    var r = weekReviewData();
+    if (!r.count) { toast('这周还没种成树，先种一棵'); return; }
+
+    var sp = (r.best && r.best.species) || 'oak';
+    var im = treeImage(sp);
+    if (!im.complete || !im.naturalWidth) { toast('树还在加载，等一下再点'); return; }
+
+    try {
+      var cv = drawWeekCard();
+      var blob = dataUrlToBlob(cv.toDataURL('image/png'));
+      var d = new Date();
+      var name = 'tonglin-week-' + d.getFullYear() +
+        ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '.png';
+      saveBlobFile(blob, name);
+    } catch (e) {
+      if (typeof console !== 'undefined' && console.error) console.error('周回顾生成失败', e);
+      toast('生成图片失败');
+    }
+  });
+
   if (el.btnShare) el.btnShare.addEventListener('click', function () {
     if (!lastResult) { toast('没有可存的'); return; }
     var im = treeImage(lastResult.species);
@@ -1352,6 +1501,10 @@
 
     var sum = S.summary(state.sessions);
     el.statsSummary.textContent = '最近 7 天共 ' + sum.weekTotal + ' 分钟 · 单日最高 ' + sum.bestDay + ' 分钟';
+
+    // 顺手把周回顾要用的树图预热一下，点按钮时才来得及同步画
+    var wr = weekReviewData();
+    if (wr.best) treeImage(wr.best.species);
 
     if (el.statsCompare) {
       var cmp = S.weekCompare(state.sessions);
