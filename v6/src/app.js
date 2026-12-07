@@ -93,6 +93,7 @@
     'sheetText', 'txtTitle', 'txtHint', 'txtBody', 'txtCopy', 'sheetRoom',
     'btnFriends', 'sheetFriends', 'friendsList', 'friendsSummary',
     'friendCode', 'friendName', 'btnAddFriend',
+    'inviteFriendsBox', 'inviteFriendsList',
     'btnAccount', 'sheetAccount', 'accSetup', 'accShow', 'accPhone', 'accNick',
     'accCode', 'accMeta', 'accCreate', 'accCopy', 'accReset']
     .forEach(function (id) { el[id] = document.getElementById(id); });
@@ -1547,6 +1548,9 @@
     if (iu) iu.textContent = isHost ? inviteUrl(code) : '';
     var lv = document.getElementById('btnLeaveRoom');
     if (lv) lv.style.display = 'block';
+
+    currentRoomCode = code;
+    if (isHost) renderInviteFriends(code);
   }
 
   // 对方开局了：用同一个起始时刻建会话，两边计时才对得上
@@ -1658,6 +1662,57 @@
     var url = iu ? iu.textContent : '';
     if (!url) { toast('先建一间房'); return; }
     copyText(url, '邀请链接已复制，发给对方就行', '复制没成，长按上面的链接自己选', iu);
+  });
+
+  var currentRoomCode = '';
+
+  // 房间开好后列出好友，点谁就把邀请发给他
+  function renderInviteFriends(code) {
+    if (!el.inviteFriendsBox || !el.inviteFriendsList) return;
+    el.inviteFriendsList.innerHTML = '';
+    el.inviteFriendsBox.style.display = 'block';
+
+    var list = state.friends || [];
+    if (!list.length) {
+      var tip = document.createElement('div');
+      tip.className = 'sub';
+      tip.style.cssText = 'margin:0;text-align:left';
+      tip.textContent = '还没有好友。点右上角 👥 加一个，也可以直接复制上面的链接发出去。';
+      el.inviteFriendsList.appendChild(tip);
+      return;
+    }
+
+    list.forEach(function (f) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = f.name || f.code;
+      b.setAttribute('data-inv', f.code);
+      el.inviteFriendsList.appendChild(b);
+    });
+  }
+
+  if (el.inviteFriendsList) el.inviteFriendsList.addEventListener('click', function (ev) {
+    var t = ev.target;
+    var b = (t && t.closest) ? t.closest('[data-inv]') : null;
+    if (!b) return;
+    if (!currentRoomCode) { toast('房间没了，重开一间'); return; }
+
+    var code = b.getAttribute('data-inv');
+    var fr = (state.friends || []).filter(function (x) { return x.code === code; })[0];
+    var name = fr ? (fr.name || fr.code) : '你';
+    var text = name + '，来一起种树：' + inviteUrl(currentRoomCode);
+
+    // 分享必须在点击的同步栈里调，iOS 才肯弹面板
+    try {
+      if (navigator.share) {
+        navigator.share({ title: '同林', text: text }).catch(function () {});
+        return;
+      }
+    } catch (e) {}
+
+    copyText(text, '邀请文案已复制，粘贴给 ' + name,
+      '复制没成，手动复制上面的链接', document.getElementById('inviteUrl'));
   });
 
   var btnJoin = document.getElementById('btnJoin');
