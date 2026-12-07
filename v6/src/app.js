@@ -753,6 +753,13 @@
       main.appendChild(n);
       main.appendChild(c);
 
+      var inv = document.createElement('button');
+      inv.type = 'button';
+      inv.className = 'chip';
+      inv.style.cssText = 'font-size:12px;padding:5px 12px;flex:none';
+      inv.textContent = '邀请';
+      inv.setAttribute('data-invite', f.code);
+
       var del = document.createElement('button');
       del.type = 'button';
       del.className = 'tl-del';
@@ -760,8 +767,35 @@
       del.setAttribute('data-del', f.code);
 
       row.appendChild(main);
+      row.appendChild(inv);
       row.appendChild(del);
       el.friendsList.appendChild(row);
+    });
+  }
+
+  // 从好友列表直接开房：跳到联机面板，让用户在那里点「复制邀请链接」
+  // （复制必须在点击手势里做，所以不在这里硬塞）
+  function inviteFriend(code, name) {
+    if (!roomApi) { toast('联机模块没加载'); return; }
+    if (room) { toast('已经在房间里了，先离开再邀请'); return; }
+
+    var rc = roomApi.newCode();
+    closeSheet(el.sheetFriends);
+    openSheet(el.sheetRoom);
+    setRoomStatus('正在给 ' + name + ' 开房…');
+
+    var r = makeRoom();
+    r.host(rc, myIdentityCode(), myName(), function (ok) {
+      if (!ok) {
+        setRoomStatus('服务器没连上，再点一次');
+        toast('房没开成');
+        r.close();
+        return;
+      }
+      room = r;
+      showRoom(rc, true);
+      setRoomStatus('房间开好了 · 点上面的「复制邀请链接」发给 ' + name);
+      toast('房间开好了');
     });
   }
 
@@ -772,6 +806,16 @@
 
   if (el.friendsList) el.friendsList.addEventListener('click', function (ev) {
     var t = ev.target;
+
+    // 点「邀请」：直接开一间房，跳到联机面板让用户点复制
+    var iv = (t && t.closest) ? t.closest('[data-invite]') : null;
+    if (iv) {
+      var ic = iv.getAttribute('data-invite');
+      var fr = (state.friends || []).filter(function (x) { return x.code === ic; })[0];
+      inviteFriend(ic, fr ? (fr.name || ic) : ic);
+      return;
+    }
+
     var b = (t && t.closest) ? t.closest('.tl-del') : null;
     if (!b) return;
     var code = b.getAttribute('data-del');
