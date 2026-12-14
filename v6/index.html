@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=35">
+<link rel="stylesheet" href="src/style.css?v=36">
 </head>
 <body data-season="summer">
 
@@ -71,15 +71,45 @@
   <h2>我们的森林</h2>
   <div id="usSetup">
     <p>生成一次配对链接，私下发给搭档。对方打开并确认后，就能反复相约，不用每次输入房间码。</p>
-    <p class="usSmall">链接包含共享密钥，拿到链接的人也能进入。记录保存在本机，双方通过公共中转服务 EMQX 和 ntfy 交换加密消息。离线暂存约 12 小时，过期后需同时在线补齐。请定期备份。</p>
+    <p class="usSmall">链接包含共享密钥，拿到链接的人也能进入。共同记录在设备上加密后同步到 Supabase。EMQX 和 ntfy 中转加密消息。请另存个人恢复码和双人备份。</p>
     <button class="wide" id="usCreate">生成专属配对链接</button>
     <input id="usCode" autocomplete="off" placeholder="粘贴对方发来的链接或配对码">
     <button class="wide ghost" id="usBind">确认加入</button>
+    <details class="cloudBox"><summary>换手机了？恢复我的森林</summary>
+      <input id="tlRestore" autocomplete="off" type="password" placeholder="粘贴自己的 TL8 恢复码">
+      <button id="tlRestoreGo" class="wide ghost">用恢复码登录</button>
+      <p class="usSmall">也可以使用原来设置的森林账号和密码。</p>
+      <input id="tlLoginName" autocomplete="username" placeholder="我的森林账号">
+      <input id="tlLoginPass" type="password" autocomplete="current-password" placeholder="森林密码">
+      <button id="tlLogin" class="wide">登录并恢复</button>
+    </details>
   </div>
   <div id="usBound" hidden>
     <div class="usHero"><b id="usTitle"></b><small id="usStatus" role="status"></small>
       <div id="usTotals"></div><div id="usTrees"></div>
       <div id="usAnniversary"></div>
+    </div>
+    <div class="cloudBox">
+      <div class="cloudRow"><strong id="tlNumber">森林编号</strong><span id="tlMembers">等待配对</span></div>
+      <div class="cloudRow"><span id="tlCloud" role="status">正在连接云端…</span><button id="tlRefresh" class="chip">同步</button></div>
+      <div class="usActions"><button id="usLink" class="chip">复制邀请链接</button><button id="tlShow" class="chip" aria-expanded="false">查看链接和二维码</button></div>
+      <div id="tlShare" hidden>
+        <img id="tlQR" alt="搭档配对二维码">
+        <textarea id="tlURL" readonly rows="3" aria-label="配对链接"></textarea>
+        <p class="usSmall">只发给搭档。二维码和链接都能进入这片森林。</p>
+      </div>
+      <details id="tlPersonal"><summary>我的恢复码与账号</summary>
+        <p class="usSmall">换手机时用自己的恢复码，双方各存一份。森林编号无法登录。下面的账号仅用于恢复双人空间。</p>
+        <button class="chip" id="tlCopy">复制我的恢复码</button>
+        <button class="chip" id="tlReveal">查看恢复码</button>
+        <input id="tlRecovery" hidden readonly aria-label="我的恢复码">
+        <p class="usSmall">也可以另设森林账号。账号与密码共同定位备份，改用不同密码不会替换旧密码。请用独立的长密码。</p>
+        <input id="tlAccount" autocomplete="username" placeholder="6–40 位英文、数字、下划线或短横线">
+        <input id="tlPassword" type="password" autocomplete="new-password" placeholder="至少 12 位密码">
+        <input id="tlRepeat" type="password" autocomplete="new-password" placeholder="再输入一次密码">
+        <button id="tlRegister" class="wide ghost">保存云端登录方式</button>
+        <small role="status" id="tlSaved"></small>
+      </details>
     </div>
     <div id="usOffer" role="status"></div>
     <button id="usInvite" class="wide">邀请对方一起专注</button>
@@ -92,7 +122,7 @@
     <details><summary>纪念日、配对与备份</summary>
       <label>我们的纪念日 <input id="usDate" type="date"></label>
       <p class="usSmall">配对链接等同于钥匙，只发给对方。备份含共享密钥和记录，请自己保管。解绑仅移除本机连接，无法收回已发出的链接。</p>
-      <button class="wide ghost" id="usLink">复制搭档的配对链接</button>
+
       <button class="wide ghost" id="usBackup">保存我的双人备份</button>
       <button class="wide ghost" id="usUnlink">在本机解除配对</button>
     </details>
@@ -475,15 +505,17 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=35"></script>
-<script src="src/room.js?v=35"></script>
-<script src="src/engine.js?v=35"></script>
-<script src="src/forest.js?v=35"></script>
-<script src="src/audio.js?v=35"></script>
-<script src="src/account.js?v=35"></script>
-<script src="src/stats.js?v=35"></script>
-<script src="src/paired.js?v=35"></script>
-<script src="src/app.js?v=35"></script>
+<script src="src/mqtt-ws.js?v=36"></script>
+<script src="src/room.js?v=36"></script>
+<script src="src/engine.js?v=36"></script>
+<script src="src/forest.js?v=36"></script>
+<script src="src/audio.js?v=36"></script>
+<script src="src/account.js?v=36"></script>
+<script src="src/stats.js?v=36"></script>
+<script src="src/qrcode.js?v=36"></script>
+<script src="src/cloud.js?v=36"></script>
+<script src="src/paired.js?v=36"></script>
+<script src="src/app.js?v=36"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

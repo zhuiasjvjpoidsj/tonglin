@@ -807,3 +807,14 @@ textarea#txtBody {
   #usTrees {grid-template-columns:repeat(4,1fr)}
 }
 @media(max-width:355px){.topbar {gap:2px}.icon-btn {width:28px;height:28px;padding:0}.brand small {display:none}}
+
+.cloudBox{padding:14px 15px;border:1px solid #86a88b55;border-radius:16px;margin:12px 0;font-size:13px}
+.cloudRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+#usSheet .cloudBox summary{font-weight:600;margin:12px 0 0}
+#usSheet .cloudBox details{margin:0}
+#tlMembers,#tlCloud{font-size:12px}
+#tlCloud{flex:1}
+#tlQR{width:min(100%,220px);margin:14px auto 0;display:block;image-rendering:pixelated}
+#tlURL,#tlRecovery{font-family:monospace!important;font-size:12px!important;overflow-wrap:anywhere}
+#usSheet #tlShare textarea{resize:vertical}
+#tlSaved{display:block;line-height:1.6}

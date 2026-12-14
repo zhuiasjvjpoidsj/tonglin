@@ -62,7 +62,7 @@
     let lastPull=0,lastPing=0,lastSync=0;
     const session=random(8);
     const valid=e=>e && /^[\w-]{16}$/.test(e.id) && [0,1].includes(e.by) && Number.isFinite(e.time) &&
-      ['result','gift','note','name','date','receipt'].includes(e.kind);
+      ['result','gift','note','name','date','receipt','member'].includes(e.kind);
     function read(){
       for(let i=0;i<localStorage.length;i++){
         const k=localStorage.key(i);
@@ -72,10 +72,12 @@
       }
     }
     read();
+    let archive=null;
     function changed(){hooks.change([...events.values()])}
     function store(event,wait){
       localStorage.setItem(prefix+event.id,JSON.stringify({event,pending:wait}));
       events.set(event.id,event);
+      archive?.schedule();
       if(wait)pending.add(event.id);else pending.delete(event.id);
     }
     async function send(kind,data){
@@ -171,11 +173,20 @@
         for(let i=0;i<ids.length;i+=200)send('list',ids.slice(i,i+200));
       }
     }
-    function resume(){if(!closed){lastSync=0;lastPing=0;if(Date.now()-lastPull>15000)pull();tick();flush()}}
+    function resume(){if(!closed){archive?.sync();lastSync=0;lastPing=0;if(Date.now()-lastPull>15000)pull();tick();flush()}}
+    if(TL.cloud){
+      archive=await TL.cloud.archive(config.secret,codec,events,accept,text=>{
+        if(!closed)hooks.cloud?.(text);
+      });
+      if(![...events.values()].some(e=>e.kind==='member'&&e.by===by)){
+        const member={kind:'member',by,time:Date.now(),id:random(12)};
+        store(member,false);
+      }
+    }
     changed();open();pull();flush();timer=setInterval(tick,1000);
-    return {send,add,resume,channel:codec.channel,
+    return {send,add,resume,sync:()=>archive?.sync(),channel:codec.channel,
       snapshot:()=>[...events.values()],importRows:rows=>rows.forEach(accept),
-      close(){closed=true;clearInterval(timer);clearTimeout(retry);client?.close()}
+      close(){closed=true;archive?.close();clearInterval(timer);clearTimeout(retry);client?.close()}
     };
   }
   TL.paired={connect,forest,box,secret:()=>random(24)};

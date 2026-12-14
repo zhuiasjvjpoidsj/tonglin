@@ -237,6 +237,7 @@
     el.sheetMask.classList.add('open');
   }
   function closeSheet(node) {
+    if(node===us && us && pairApi)hideCodes();
     node.classList.remove('open');
     el.sheetMask.classList.remove('open');
   }
@@ -2145,6 +2146,7 @@
   function dateLabel(t){return new Date(t).toLocaleDateString('zh-CN')}
   function pairChanged(events){
     const view=pairView=pairApi.forest(events);
+    get('tlMembers').textContent=new Set(events.filter(e=>e.kind==='member').map(e=>e.by)).size===2?'双方已加入':'等待搭档加入';
     let dirty=false;
     state.sessions.forEach(s=>{
       if(!s.shared)return;
@@ -2204,7 +2206,12 @@
     pairConfig=config;
     localStorage.setItem(pairKey,JSON.stringify(config));
     get('usSetup').hidden=true;get('usBound').hidden=false;get('usTitle').textContent='正在连接…';
-    pairLink=await pairApi.connect(config,{change:pairChanged,status:pairStatus,message:pairMessage,notice:toast});
+    hideCodes();
+    get('tlCloud').textContent='正在连接云端…';
+    get('tlSaved').textContent='';
+    get('tlNumber').textContent='森林编号生成中';
+    pairLink=await pairApi.connect(config,{cloud:text=>get('tlCloud').textContent=text,change:pairChanged,status:pairStatus,message:pairMessage,notice:toast});
+    get('tlNumber').textContent='TL-'+pairLink.channel.slice(3,15);
     if(rows)pairLink.importRows(rows);
     pairChanged(pairLink.snapshot());
     const unfinished=state.sessions.find(s=>s.status==='running'&&s.shared&&s.pairId===pairLink.channel);
@@ -2222,13 +2229,72 @@
       }
     }
   }
+  function invitation(){return location.origin+location.pathname+'#pair='+pairConfig.secret+'.'+(1-pairConfig.side)}
+  function hideCodes(){
+    get('tlShare').hidden=true;get('tlURL').value='';get('tlQR').removeAttribute('src');
+    get('tlShow').textContent='查看链接和二维码';get('tlShow').setAttribute('aria-expanded','false');
+    get('tlPersonal').open=false;get('tlRecovery').hidden=true;get('tlRecovery').value='';
+    get('tlReveal').textContent='查看恢复码';
+    for(const id of ['tlPassword','tlRepeat','tlAccount','tlRestore','tlLoginPass','usCode'])get(id).value='';
+  }
+  async function recovery(config){
+    const token='TL8.'+config.secret+'.'+config.side;
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
+    return token+'.'+Array.from(hash.slice(0,4),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function wireCloud(){
+    get('tlRefresh').onclick=()=>pairLink?.sync();
+    get('tlShow').onclick=()=>{
+      const el=get('tlShare'),show=el.hidden;
+      get('tlShow').textContent=show?'收起邀请':'查看链接和二维码';
+      get('tlShow').setAttribute('aria-expanded',String(show));el.hidden=!show;
+      if(!show){get('tlURL').value='';get('tlQR').removeAttribute('src');return}
+      get('tlURL').value=invitation();
+      const qr=window.qrcode(0,'M');qr.addData(invitation());qr.make();
+      get('tlQR').src=qr.createDataURL(5,20);
+    };
+    get('tlURL').onclick=function(){this.select()};
+    get('tlReveal').onclick=async function(){
+      const el=get('tlRecovery');el.hidden=!el.hidden;
+      el.value=el.hidden?'':await recovery(pairConfig);this.textContent=el.hidden?'查看恢复码':'隐藏恢复码';
+      if(!el.hidden)el.select();
+    };
+    get('tlCopy').onclick=async()=>{
+      const code=await recovery(pairConfig);
+      try{await navigator.clipboard.writeText(code);toast('已复制自己的恢复码，请私密保存')}
+      catch{prompt('复制自己的恢复码，不要发给对方',code)}
+    };
+    get('tlRestoreGo').onclick=async()=>{
+      const code=get('tlRestore').value.trim(),parts=code.split('.');
+      const cfg={secret:parts[1],side:Number(parts[2])};
+      if(!/^[A-Za-z0-9_-]{32}$/.test(cfg.secret)||![0,1].includes(cfg.side)||code!==await recovery(cfg))return toast('恢复码校验失败，请复制完整内容');
+      await bindPair(cfg);toast('已恢复身份，正在拉取共同记录');
+    };
+    for(const create of [true,false]){
+      const button=get(create?'tlRegister':'tlLogin');
+      button.onclick=async()=>{
+        const user=get(create?'tlAccount':'tlLoginName'),pw=get(create?'tlPassword':'tlLoginPass');
+        if(create&&pw.value!==get('tlRepeat').value)return toast('两次密码不一致');
+        button.disabled=true;
+        try{
+          const cfg=await window.TL.cloud.account(user.value,pw.value,create?pairConfig:null);
+          if(create){
+            get('tlSaved').textContent='已保存登录方式，请记住账号和密码。';pairLink?.sync();
+          }else await bindPair(cfg);
+          pw.value='';get('tlRepeat').value='';toast(create?'已设置森林登录方式':'登录成功，正在恢复');
+        }catch(e){toast(e.message||'连接失败，请重试')}
+        finally{button.disabled=false}
+      };
+    }
+  }
   function shareLink(){
-    const link=location.origin+location.pathname+'#pair='+pairConfig.secret+'.'+(1-pairConfig.side);
+    const link=invitation();
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>toast('已复制，只发给搭档'),()=>prompt('复制给搭档',link));
     else prompt('复制给搭档',link);
   }
   function setupPair(){
     if(!pairApi)return;
+    wireCloud();
     get('usOpen').onclick=()=>{openSheet(us);pairLink?.resume()};
     get('usClose').onclick=()=>closeSheet(us);
     get('usCreate').onclick=()=>{const cfg={secret:pairApi.secret(),side:0};bindPair(cfg);shareLink()};
@@ -2241,7 +2307,7 @@
     get('usUnlink').onclick=()=>{
       if(live||room?.paired)return;
       if(!confirm('解除本机连接？请先备份。对方已有的记录和密钥仍然有效。'))return;
-      pairLink?.close();pairLink=null;pairConfig=null;pairOnline=false;localStorage.removeItem(pairKey);clearProposal();
+      hideCodes();pairLink?.close();pairLink=null;pairConfig=null;pairOnline=false;localStorage.removeItem(pairKey);clearProposal();
       get('usCode').value='';get('usSetup').hidden=false;get('usBound').hidden=true;get('usHint').textContent='点击配对';
     };
     get('usBackup').onclick=()=>{
@@ -2296,6 +2362,14 @@
     }
     if(old)bindPair(old).catch(()=>toast('无法恢复配对，请查看双人备份'));
     if(hash==='#us')openSheet(us);
+    window.addEventListener('hashchange',()=>{
+      if(location.hash==='#us')openSheet(us);
+      if(/^#pair=[A-Za-z0-9_-]{32}[.][01]$/.test(location.hash)){
+        if(!pairConfig)get('usCode').value=location.hash;
+        else toast('本机已配对，请核对森林编号');
+        history.replaceState(null,'',location.pathname+location.search);openSheet(us);
+      }
+    });
   }
 
   boot();setupPair();
