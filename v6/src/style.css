@@ -759,3 +759,51 @@ textarea#txtBody {
   #timelineList .tl-state { width: auto; }
   #timelineList .tl-time { width: auto; }
 }
+
+/* 我们的森林 */
+[hidden] { display:none !important }
+#usOpen { display:flex; align-items:center; width:100%; background:linear-gradient(105deg,#e1efdf,#f5f0df); border:1px solid #d2e4d0; color:#2e563e; text-align:left; border-radius:18px; margin:12px 0; padding:8px 14px; gap:13px; cursor:pointer }
+#usOpen img { width:51px;height:53px;object-fit:contain }
+#usOpen b { font-size:16px;letter-spacing:1px }
+#usOpen small,#usStatus { display:block;margin-top:4px;line-height:1.5;opacity:.82 }
+#usOpen i { margin-left:auto;font:26px Georgia }
+#usSheet { line-height:1.55; font-size:14px; overflow-wrap:anywhere }
+#usSheet h3 { margin:18px 0 8px;font-size:15px }
+#usSheet input,#usSheet textarea { padding:10px;background:transparent;color:inherit;border:1px solid #91a89966;border-radius:12px;font:inherit;width:100%;margin:8px 0 }
+#usSheet details, #usSheet summary { margin:16px 0;cursor:pointer }
+.usSmall { font-size:12px;opacity:.78;display:block;margin:10px 0 }
+.usHero { background:linear-gradient(160deg,#ebf4e5,#f8f2df);padding:18px;color:#33583e;border-radius:20px }
+#usTitle {font-size:19px}
+#usTrees {display:grid;grid-template-columns:repeat(5,1fr);gap:5px;max-height:260px;overflow:auto;margin:8px 0}
+#usTrees button {border:none;background:transparent;color:inherit;cursor:pointer;padding:0;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}
+#usTrees img {width:100%;height:65px;display:block;object-fit:contain}
+#usTotals,#usAnniversary,#usOffer {font-size:13px;margin-top:10px}
+.usActions {display:flex;gap:6px;flex-wrap:wrap}
+#usLetters {max-height:240px;overflow:auto}
+.usLetter {padding:12px 14px;margin:10px 0;background:#caaa6518;border-radius:6px 16px 16px 16px;white-space:pre-wrap}
+.usLetter small {display:block;opacity:.7;margin-bottom:6px}
+#usAwards {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#usAwards span {border-radius:12px;padding:10px;background:#909f9718;font-size:12px}
+#usAwards .won {background:#f6e8c0;color:#684a12}
+#signalRow {flex-wrap:wrap;justify-content:center;gap:6px}
+#signalRow button {padding:7px 10px}
+.usFloat {position:fixed;bottom:22%;left:50%;z-index:99;pointer-events:none;animation:usFloat 2.6s forwards;font-size:40px}
+@keyframes usFloat {from{transform:translate(-50%,0)}to{transform:translate(-50%,-35vh) rotate(12deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.usFloat{animation:none;display:none}}
+#usTrees.bloom { background:radial-gradient(ellipse at 50% 100%,#ace09166,transparent 74%);border-radius:18px }
+#focus {overflow:auto}
+#focusStage {min-height:105px;overflow:hidden}
+#focusStage .tree-img {max-height:min(42vh,340px)}
+#focusPeer {font-size:13px;margin:10px 0 6px}
+#signalRow {max-width:380px}
+#signalRow button {background:rgba(255,255,255,.65);border:1px solid var(--line);border-radius:18px;font-size:13px}
+@media(max-width:440px){
+  .topbar {gap:4px}
+  .icon-btn {width:32px;height:32px;flex-shrink:0}
+  .brand {font-size:17px;letter-spacing:.08em}
+  .brand small {letter-spacing:0}
+  #usOpen {padding:7px 10px;gap:9px}
+  #usOpen small {font-size:11px}
+  #usTrees {grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:355px){.topbar {gap:2px}.icon-btn {width:28px;height:28px;padding:0}.brand small {display:none}}

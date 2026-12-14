@@ -80,6 +80,7 @@
 
     self.ws.onmessage = function (ev) {
       var buf = new Uint8Array(ev.data);
+      while(buf.length){
       var parsed = parsePacket(buf);
       if (!parsed) return;
       var type = parsed.type;
@@ -102,6 +103,8 @@
         var payload = new TextDecoder().decode(b.subarray(off));
         if (self.onMessage) self.onMessage(topic, payload);
       }
+      buf=buf.subarray(parsed.size);
+      }
       // SUBACK / PINGRESP 不处理
     };
 
@@ -123,7 +126,8 @@
       len += (b & 127) * mult;
       mult *= 128;
     } while (b & 128);
-    return { type: type, flags: flags, body: buf.subarray(i, i + len) };
+    if(buf.length<i+len)return null;
+    return { size:i+len, type: type, flags: flags, body: buf.subarray(i, i + len) };
   }
 
   Client.prototype.subscribe = function (topic) {

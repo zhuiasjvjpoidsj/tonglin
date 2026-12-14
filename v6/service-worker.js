@@ -1,18 +1,19 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-v6-v34';
+const CACHE = 'tonglin-v6-v35';
 const FILES = [
   './',
   './index.html',
-  './src/style.css?v=34',
-  './src/mqtt-ws.js?v=34',
-  './src/room.js?v=34',
-  './src/account.js?v=34',
-  './src/stats.js?v=34',
-  './src/app.js?v=34',
-  './src/engine.js?v=34',
-  './src/forest.js?v=34',
-  './src/audio.js?v=34',
+  './src/style.css?v=35',
+  './src/mqtt-ws.js?v=35',
+  './src/room.js?v=35',
+  './src/account.js?v=35',
+  './src/stats.js?v=35',
+  './src/paired.js?v=35',
+  './src/app.js?v=35',
+  './src/engine.js?v=35',
+  './src/forest.js?v=35',
+  './src/audio.js?v=35',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',

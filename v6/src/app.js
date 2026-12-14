@@ -187,7 +187,7 @@
 
     var done = state.sessions
       .filter(function (s) {
-        if (s.status !== 'done') return false;
+        if (s.status !== 'done' || s.shared) return false;
         if (curFilter && s.tag !== curFilter) return false;
         return true;
       })
@@ -356,6 +356,7 @@
   }
 
   function openMake() {
+    el.btnOk.textContent=room?'我已准备好 · 一起开始':'种下';
     renderGraceRow();
     renderStrictRow();
     renderPeerRow();
@@ -396,7 +397,10 @@
   }
 
   function startSession() {
-    var now = Date.now();
+    if(live)return;
+    if(composing)return offer();
+    if(room && (!room.isHost||!room.peerReady||!room.ready()))return toast('请等对方准备就绪');
+    var now = Date.now()+(room?3000:0);
     var s = E.createSession({
       minutes: draft.minutes,
       tag: draft.tag,
@@ -412,7 +416,7 @@
     }
     // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
     if (room && room.isHost) {
-      room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed, s.mode, state.settings.graceSec);
+      if(!room.send('START',now,s.minutes,s.species,s.season,s.tag,s.seed,s.mode,state.settings.graceSec,state.settings.peerTimeoutSec))return toast('正在重连，请稍后再试');
     }
     if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
     else A.stop();
@@ -422,6 +426,7 @@
   }
 
   function enterFocus(s, isResume) {
+    if(room){room.myReady=room.peerReady=false;room.percent=0;room.lastPeerSeen=Date.now()}
     var tree = treeFor({ species: s.species, seed: s.seed, season: s.season });
 
     el.focusTag.textContent = E.tagById(s.tag, state.settings.customTags).name;
@@ -467,6 +472,7 @@
     var s = live.session;
     var now = Date.now();
 
+    if(now<s.startedAt){el.focusTime.textContent='一起开始 · '+Math.ceil((s.startedAt-now)/1000);return}
     var verdict = E.judge(s, {
       now: now,
       graceSec: s.graceSec || state.settings.graceSec,
@@ -474,7 +480,20 @@
       awayStartedAt: live.awayStart
     });
     if (verdict === 'failed') { finishLive('failed', 'away'); return; }
-    if (verdict === 'done') { finishLive('done', null); return; }
+    if (verdict === 'done') {
+      if(room && s.pairId && !s.shared){
+        if(!live.waitForResult)live.waitForResult=now;
+        if(!live.lastSent || now-live.lastSent>=1000 || live.peerDone){
+          room.send('END',s.startedAt,s.seed);live.lastSent=now;
+        }
+        if(!live.peerDone){
+          el.focusTime.textContent='核对中…';
+          if(now-live.waitForResult>15000)finishLive('unconfirmed',null);
+          return;
+        }
+      }
+      finishLive('done', null);return;
+    }
 
     var p = E.progress(s, now);
     live.paint(p);
@@ -492,7 +511,7 @@
       var peerEl = document.getElementById('focusPeer');
       if (peerEl) {
         var alive = room.peerAlive();
-        peerEl.textContent = '● ' + room.peerName + (alive ? ' 也在' : ' 掉线了');
+        peerEl.textContent = '● ' + room.peerName + (alive ? ' 也在 · '+(room.percent||0)+'%' : ' 正在重连');
         peerEl.className = 'focus-peer ' + (alive ? 'alive' : 'lost');
       }
     }
@@ -511,8 +530,13 @@
     clearInterval(live.timer);
 
     var s = live.session;
-    if (room && s.pairId && status !== 'done' && reason !== 'peer_stop') {
+    if (room && s.pairId && (status==='failed'||status==='abandoned') && reason !== 'peer_stop') {
       room.send('STOP', s.startedAt, s.seed);
+    }
+    if(s.shared){
+      let verdict;try{verdict=recordPair(s,status)}catch{toast('本机存储不足，请备份记录')}
+      if(status==='done')status=verdict||'unconfirmed';
+      room=null;
     }
     E.finish(s, status, Date.now(), reason);
 
@@ -533,7 +557,7 @@
       live = null;
       applySeason();
       renderHome();
-      showResult(s, status);
+      showResult(s, s.status);paintReady();
     }, verdict ? 420 : 240);
   }
 
@@ -621,6 +645,10 @@
         : '离开太久，树在土里就停住了。这一局记在记录里，林子里不留坑。';
     }
 
+    if(status==='unconfirmed'){
+      el.resultTitle.textContent='等待搭档确认';
+      el.resultDesc.textContent=s.shared?'两边都完成后，这棵树会自动出现在我们的森林里。':'没有收到搭档的完成确认，记录已保留，不计入长成。';
+    }
     var rows = [
       ['时长', E.fmtMinutes(s.minutes)],
       ['标签', tag.name],
@@ -646,9 +674,11 @@
     if (el.btnShare) el.btnShare.style.display = ok ? 'block' : 'none';
     b.textContent = s.treeName ? '改名 · ' + s.treeName : '给树起名';
     b.onclick = function () {
-      var name = prompt('树名仅保存在本地，会印在回忆卡上。最多 12 个字，留空取消命名。', s.treeName || '');
+      var name = prompt(s.shared?'树名会同步给搭档，并印在回忆卡上。最多 12 个字。':'树名仅保存在本地，会印在回忆卡上。最多 12 个字，留空取消命名。', s.treeName || '');
       if (name === null) return;
+      if(s.shared&&pairLink?.channel!==s.pairId)return toast('请先连接对应的双人空间');
       s.treeName = Array.from(name.trim()).slice(0,12).join('');
+      if(s.shared)pairLink.add('name',{tree:s.shared,text:s.treeName});
       if (save()) { showTreeDetail(s); renderTimeline(); }
     };
   }
@@ -1665,11 +1695,16 @@
 
   /* ---------------- 绑定 ---------------- */
 
-  el.btnStart.addEventListener('click', function () { A.unlock(); openMake(); });
+  el.btnStart.addEventListener('click', function () {
+    A.unlock();composing=false;
+    if(room&&(!room.isHost||!room.peerReady)){paintReady();openSheet(el.sheetRoom);return}
+    openMake();
+  });
   el.btnSettings.addEventListener('click', openSettings);
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
-    [el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetFriends, el.sheetTimeline, el.sheetTags, el.sheetAch, el.sheetText, el.sheetRoom].forEach(closeSheet);
+    composing=false;
+    [us,el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetFriends, el.sheetTimeline, el.sheetTags, el.sheetAch, el.sheetText, el.sheetRoom].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
@@ -1686,7 +1721,7 @@
   el.btnCloseSettings.addEventListener('click', function () { closeSheet(el.sheetSettings); });
 
   document.querySelectorAll('.sheet [data-close]').forEach(function (b) {
-    b.addEventListener('click', function () { closeSheet(b.closest('.sheet')); });
+    b.addEventListener('click', function () {composing=false;closeSheet(b.closest('.sheet')); });
   });
 
   /* ---------------- 启动 ---------------- */
@@ -1701,6 +1736,7 @@
       var keep = null;
       for (var ri = 0; ri < running.length; ri++) {
         var rs = running[ri];
+        if(rs.shared && pairApi && localStorage.getItem(pairKey))continue;
         var left = rs.hiddenAt || rs.resumeAt || null;
         var result = E.judge(rs, { now: nowMs, awayStartedAt: left, graceSec: rs.graceSec || state.settings.graceSec });
         if (result === 'failed') E.finish(rs, 'failed', Math.min(nowMs,rs.endsAt), 'away');
@@ -1743,12 +1779,9 @@
     return '我';
   }
 
-  // 自己是哪个：有账号就用身份码，没有就随机一个。用身份码对方才认得出你。
+  // 普通房间使用一次性标识，不把账号身份码发到公共频道。
   function myIdentityCode() {
-    var A2 = window.TL.account;
-    var a = A2 && A2.load ? A2.load() : null;
-    if (a && a.code) return a.code;
-    return 'u' + Math.random().toString(36).slice(2, 8);
+    return roomApi.newCode()+roomApi.newCode();
   }
 
   // 邀请链接：对方点开就带着房间码进来
@@ -1778,13 +1811,15 @@
     var lv = document.getElementById('btnLeaveRoom');
     if (lv) lv.style.display = 'block';
 
-    currentRoomCode = code;
+    currentRoomCode = code;paintReady();
     if (isHost) renderInviteFriends(code);
   }
 
   // 对方开局了：用同一个起始时刻建会话，两边计时才对得上
   function onPeerStart(p) {
-    if (live) return;                       // 自己已经在专注，忽略
+    if(live||!room||room.isHost||!room.myReady||p.length<9)return;
+    if(!Number.isFinite(+p[1])||Math.abs(Date.now()-Number(p[1]))>15000||!E.SPECIES.some(x=>x.id===p[3])||!E.SEASONS.some(x=>x.id===p[4]))return;
+    if(+p[9]>=1&&+p[9]<=300)room.peerTimeoutMs=+p[9]*1000;
     var at = parseInt(p[1], 10);
     if (!at || isNaN(at)) at = Date.now();
     if (state.sessions.some(x => x.startedAt === at && x.seed === +p[6])) return;
@@ -1803,7 +1838,7 @@
       s.pairId = room.peerCode || null;
       s.partnerName = room.peerName || null;
     }
-    if (GRACE_CHOICES.indexOf(+p[8]) >= 0) s.graceSec = +p[8];
+    if (+p[8]>=1 && +p[8]<=600) s.graceSec = +p[8];
     closeSheet(el.sheetRoom);
     enterFocus(s);
     toast('对方开局了，跟上');
@@ -1854,9 +1889,20 @@
     var r = new roomApi.Room();
     // 掉线判死阈值跟着设置走
     r.peerTimeoutMs = (state.settings.peerTimeoutSec || 12) * 1000;
+    r.onClose=()=>{if(room===r)toast('房间正在重新连接')};
+    r.onPeerJoin=name=>{setRoomStatus(name+' 已进入，等双方准备');paintReady()};
     r.onLine = function (line) {
       var p = line.split('|');
-      if (p[0] === 'SIGNAL' && p[1]) { toast(r.peerName + '：' + p[1]); return; }
+      if(p[0]==='READY'||p[0]==='UNREADY'){
+        r.peerReady=p[0]==='READY';paintReady();
+        setRoomStatus(r.peerReady?'搭档已准备，房主可设置开局':'搭档取消了准备');
+        if(r.peerReady)toast('搭档已准备');return;
+      }
+      if(p[0]==='BYE'){r.peerFound=false;r.myReady=r.peerReady=false;paintReady();setRoomStatus('搭档已离开');return}
+      if (p[0] === 'SIGNAL' && p[1]) {animateSignal(p[1]);return}
+      if(p[0]==='END' && room===r && live && !live.finished && +p[1]===live.session.startedAt && +p[2]===live.session.seed){
+        live.peerDone=true;return;
+      }
       if (p[0] === 'STOP' && live && room === r && live.session.pairId &&
           +p[1] === live.session.startedAt && +p[2] === live.session.seed) {
         finishLive('failed', 'peer_stop');
@@ -1983,6 +2029,7 @@
   var btnLeave = document.getElementById('btnLeaveRoom');
   if (btnLeave) btnLeave.addEventListener('click', function () {
     if (room) { room.close(); room = null; }
+    paintReady();el.btnStart.textContent='开始专注';
     var box = document.getElementById('hostBox');
     if (box) box.style.display = 'none';
     var lv = document.getElementById('btnLeaveRoom');
@@ -1994,10 +2041,264 @@
   if (sigRow) sigRow.addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-sig]');
     if (!b) return;
-    if (room) room.send('SIGNAL', b.getAttribute('data-sig'));
+    if(!room)return;
+    if(Date.now()-lastSignal<5000)return toast('稍等几秒再送出');
+    lastSignal=Date.now();room.send('SIGNAL',b.getAttribute('data-sig'));
+    animateSignal(b.getAttribute('data-sig'));
     toast('已发送：' + b.getAttribute('data-sig'));
   });
-  boot();
+  /* 双人空间。个人记录仅在明确送树或同意双人开局时分享。 */
+  var pairApi=window.TL.paired, pairConfig, pairLink, pairOnline=false, pairView, proposal, composing=false;
+  var get=id=>document.getElementById(id), us=get('usSheet'), lastSignal=0;
+  const pairKey='tonglin.pair.v1';
+  const gestures={'摸摸头':'🤲','喝口水':'🍵','想你了':'💗','加油':'✨','还在':'🌿','快到了':'🌱'};
+  function animateSignal(name){
+    if(!Object.hasOwn(gestures,name))return;
+    const n=document.createElement('div');n.className='usFloat';n.textContent=gestures[name];
+    document.body.appendChild(n);setTimeout(()=>n.remove(),2700);
+    toast('搭档 · '+name);
+  }
+  function paintReady(){
+    const b=get('usReady');
+    b.hidden=!room||room.paired;
+    if(b.hidden)return;
+    b.textContent=room.isHost ? (room.peerReady?'搭档已准备 · 选时长开局':'等待搭档准备') : (room.myReady?'已就绪 · 点此取消':'我准备好了');
+    if(!live)el.btnStart.textContent=room.isHost?'设置双人专注':room.myReady?'等待房主开始':'进入房间准备';
+  }
+  get('usReady').onclick=function(){
+    if(!room||room.paired||live)return;
+    if(room.isHost){
+      if(!room.peerReady){toast('等搭档点准备');return}
+      closeSheet(el.sheetRoom);openMake();return;
+    }
+    if(!room.ready())return toast('等待房主重新连接');
+    room.myReady=!room.myReady;room.send(room.myReady?'READY':'UNREADY',1);paintReady();
+  };
+  function pairRoom(host){
+    const r=makeRoom();
+    Object.assign(r,{paired:true,isHost:host,peerName:'搭档',peerCode:pairLink.channel,peerFound:true,
+      lastPeerSeen:Date.now(),myReady:true,peerReady:true,
+      send(...args){if(live)pairLink.send('line',[...args,live.session.shared]);return true},
+      close(){},ready(){return pairOnline}});
+    return r;
+  }
+  function clearProposal(){
+    proposal=null;get('usOffer').textContent='';get('usDecline').hidden=true;
+    get('usInvite').textContent='邀请对方一起专注';
+    get('usInvite').disabled=false;
+  }
+  function setProposal(p){
+    proposal=p;
+    get('usOffer').textContent=(p.mine?'等搭档确认':'搭档邀请你')+' · '+p.minutes+' 分钟 · '+E.speciesById(p.species).name+' · '+(p.mode==='strict'?'严格，离开容忍 '+p.grace+' 秒':'宽松');
+    get('usInvite').textContent=p.mine?'邀请已发出':'准备好了 · 一起开始';
+    get('usInvite').disabled=p.mine||p.accepted;
+    get('usDecline').hidden=false;get('usDecline').textContent=p.mine?'撤回邀请':'暂时不方便';
+    setTimeout(()=>{if(proposal===p){clearProposal();toast('邀请已过期，可重新邀请')}},60000);
+  }
+  function offer(){
+    composing=false;
+    if(!pairOnline||room||live){toast('等你们都在线、退出其他房间后再邀请');return}
+    const p={...draft,tag:'study',id:pairApi.secret(),mode:state.settings.mode,grace:state.settings.graceSec,timeout:state.settings.peerTimeoutSec};
+    delete p.sound;
+    pairLink.send('invite',p);setProposal({...p,mine:true});closeSheet(el.sheetMake);openSheet(us);
+  }
+  function pairMessage(kind,data){
+    if(!pairLink)return;
+    if(kind==='line'){
+      if(!room?.paired || !Array.isArray(data) || !live || data.pop()!==live.session.shared)return;
+      const type=data[0];
+      if(!['TICK','SIGNAL','STOP'].includes(type))return;
+      room.lastPeerSeen=Date.now();
+      if(type==='TICK')room.percent=Math.max(0,Math.min(100,Math.round(data[1]/10)));
+      room.onLine(data.join('|'));return;
+    }
+    if(kind==='invite' && proposal?.mine && !proposal.accepted && pairConfig.side===1)clearProposal();
+    if(kind==='invite' && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
+        data.minutes>=1 && data.minutes<=120 && E.SPECIES.some(sp=>sp.id===data.species) &&
+        E.SEASONS.some(x=>x.id===data.season)){
+      setProposal({...data,mine:false,accepted:false});openSheet(us);toast('搭档想和你一起种树');return;
+    }
+    if(!proposal||proposal.id!==data?.id)return;
+    if(kind==='decline'){clearProposal();toast('这次邀请已结束');return}
+    if(room||live)return;
+    if(kind==='accept'&&proposal.mine){
+      const plan={id:proposal.id,start:Date.now()+3000,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
+      pairLink.send('go',plan);beginPaired(plan,true);
+    }else if(kind==='go'&&!proposal.mine&&proposal.accepted&&Math.abs(Date.now()-data.start)<15000)beginPaired(data,false);
+  }
+  function beginPaired(plan,host){
+    const p=proposal;
+    clearProposal();closeSheet(us);closeSheet(el.sheetMake);
+    room=pairRoom(host);
+    room.peerTimeoutMs=p.timeout*1000;
+    const s=E.createSession({minutes:p.minutes,tag:'study',species:p.species,season:p.season,mode:p.mode,startedAt:plan.start,seed:plan.seed});
+    Object.assign(s,{shared:plan.id,pairId:pairLink.channel,partnerName:'搭档',graceSec:p.grace,peerTimeout:p.timeout});
+    enterFocus(s);
+  }
+  function recordPair(s,status){
+    if(!s.shared||!pairLink||s.pairId!==pairLink.channel)return;
+    if(!pairLink.snapshot().some(e=>e.kind==='result'&&e.tree===s.shared&&e.by===pairConfig.side)){
+      pairLink.add('result',{tree:s.shared,status:status==='done'?'done':'failed',minutes:s.minutes,start:s.startedAt,season:s.season,species:s.species,seed:s.seed});
+    }
+    return pairView.states.get(s.shared);
+  }
+  function dateLabel(t){return new Date(t).toLocaleDateString('zh-CN')}
+  function pairChanged(events){
+    const view=pairView=pairApi.forest(events);
+    let dirty=false;
+    state.sessions.forEach(s=>{
+      if(!s.shared)return;
+      if(live && !live.finished && live.session===s && view.states.get(s.shared)==='failed'){
+        setTimeout(()=>{if(live?.session===s&&!live.finished)finishLive('failed','peer_stop')},0);
+      }
+      const result=view.states.get(s.shared);
+      if(result && s.status==='unconfirmed' && result!=='unconfirmed'){
+        s.status=result;dirty=true;
+        if(lastResult===s && el.sheetResult.classList.contains('open'))showResult(s,result);
+      }
+      const tree=view.trees.find(t=>t.tree===s.shared);
+      if(tree && (s.treeName||'')!==tree.name){s.treeName=tree.name;dirty=true}
+    });
+    if(dirty){save();renderHome()}
+    get('usTotals').textContent='一起专注 '+view.days+' 天　·　'+view.trees.length+' 棵树　·　'+E.fmtMinutes(view.minutes);
+    const btns=get('usTrees');btns.innerHTML='';
+    for(const t of view.trees.slice().reverse()){
+      const b=document.createElement('button'),img=document.createElement('img');
+      img.src='src/trees/'+(['oak','cherry','pine','willow'].includes(t.species)?t.species:'oak')+'_mature.png';img.alt='';
+      b.append(img,document.createTextNode(t.name||dateLabel(t.start)));btns.appendChild(b);
+      b.onclick=()=>{
+        const s=state.sessions.find(x=>x.shared===t.tree)||{...E.createSession({minutes:t.minutes,tag:'study',species:t.species,seed:t.seed,season:t.season,startedAt:t.start}),shared:t.tree,status:'done',partnerName:'搭档',pairId:pairLink.channel,treeName:t.name,endedAt:t.start+t.minutes*60000};
+        closeSheet(us);showTreeDetail(s);
+      };
+    }
+    const letters=get('usLetters');letters.innerHTML='';
+    const receipts=new Set(events.filter(e=>e.kind==='receipt').map(e=>e.ref));
+    for(const e of view.notes.concat(view.gifts).sort((a,b)=>b.time-a.time)){
+      const n=document.createElement('div'),caption=document.createElement('small');n.className='usLetter';
+      caption.textContent=(e.by===pairConfig.side?'我'+(receipts.has(e.id)?' · 已送达':' · 等待送达'):'搭档')+'　'+new Date(e.time).toLocaleString('zh-CN');
+      const gift=e.kind==='gift'?'🌱 '+e.minutes+' 分钟的'+(E.speciesById(e.species)?.name||'树')+'　':'';
+      n.append(caption,document.createTextNode(gift+e.text));letters.appendChild(n);
+    }
+    const awards=get('usAwards');awards.innerHTML='';
+    for(const [name,count,goal,unit] of view.awards){
+      const n=document.createElement('span');n.textContent=(count>=goal?'✦ ':'')+name+' · '+Math.min(count,goal)+'/'+goal+unit;
+      if(count>=goal)n.className='won';awards.appendChild(n);
+    }
+    get('usTrees').classList.toggle('bloom',view.trees.length>=1);
+    const date=events.filter(e=>e.kind==='date').sort((a,b)=>b.time-a.time)[0]?.text;
+    get('usDate').value=date||'';
+    get('usAnniversary').textContent=date?'从 '+date+' 开始，今天是第 '+(Math.floor((Date.now()+28800000-Date.parse(date))/86400000)+1)+' 天':'';
+  }
+  function pairStatus(connected,online,waiting){
+    pairOnline=online&&connected;
+    get('usTitle').textContent=pairOnline?'● 搭档在线':'我们的森林';
+    const text=(pairOnline?'可以一起专注':connected?'等搭档上线':'正在重新连接')+(waiting?' · '+waiting+' 条待同步':'');
+    get('usStatus').textContent=text;
+    get('usHint').textContent=text+'　·　'+(pairView?.trees.length||0)+' 棵共同的树';
+  }
+  async function bindPair(config,rows){
+    if(!crypto.subtle)return toast('请在 HTTPS 页面使用加密配对');
+    if(!/^[\w-]{32}$/.test(config.secret)||![0,1].includes(config.side))return toast('配对码格式不对');
+    if(pairLink && (room?.paired||live))return toast('结束本局后再换配对');
+    pairLink?.close();pairLink=null;pairOnline=false;clearProposal();
+    pairConfig=config;
+    localStorage.setItem(pairKey,JSON.stringify(config));
+    get('usSetup').hidden=true;get('usBound').hidden=false;get('usTitle').textContent='正在连接…';
+    pairLink=await pairApi.connect(config,{change:pairChanged,status:pairStatus,message:pairMessage,notice:toast});
+    if(rows)pairLink.importRows(rows);
+    pairChanged(pairLink.snapshot());
+    const unfinished=state.sessions.find(s=>s.status==='running'&&s.shared&&s.pairId===pairLink.channel);
+    if(unfinished&&!live){
+      const s=unfinished;
+      const verdict=E.judge(s,{now:Date.now(),graceSec:s.graceSec,awayStartedAt:s.hiddenAt||s.resumeAt||null});
+      if(verdict==='failed'||(s.mode==='strict'&&!s.hiddenAt&&!s.resumeAt)){
+        E.finish(s,'unconfirmed',Date.now());save();
+        if(verdict==='failed')recordPair(s,'failed');
+      }else if(verdict==='done'){
+        E.finish(s,'unconfirmed',s.endsAt);save();recordPair(s,'done');
+      }else{
+        delete s.hiddenAt;delete s.resumeAt;
+        room=pairRoom(false);room.peerTimeoutMs=(s.peerTimeout||12)*1000;enterFocus(s,true);save();
+      }
+    }
+  }
+  function shareLink(){
+    const link=location.origin+location.pathname+'#pair='+pairConfig.secret+'.'+(1-pairConfig.side);
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>toast('已复制，只发给搭档'),()=>prompt('复制给搭档',link));
+    else prompt('复制给搭档',link);
+  }
+  function setupPair(){
+    if(!pairApi)return;
+    get('usOpen').onclick=()=>{openSheet(us);pairLink?.resume()};
+    get('usClose').onclick=()=>closeSheet(us);
+    get('usCreate').onclick=()=>{const cfg={secret:pairApi.secret(),side:0};bindPair(cfg);shareLink()};
+    get('usLink').onclick=shareLink;
+    get('usBind').onclick=()=>{
+      const match=get('usCode').value.trim().match(/(?:^|#pair=)([\w-]{32})(?:\.([01]))?$/);
+      if(!match)return toast('请粘贴完整配对链接');
+      bindPair({secret:match[1],side:+(match[2]||1)});
+    };
+    get('usUnlink').onclick=()=>{
+      if(live||room?.paired)return;
+      if(!confirm('解除本机连接？请先备份。对方已有的记录和密钥仍然有效。'))return;
+      pairLink?.close();pairLink=null;pairConfig=null;pairOnline=false;localStorage.removeItem(pairKey);clearProposal();
+      get('usCode').value='';get('usSetup').hidden=false;get('usBound').hidden=true;get('usHint').textContent='点击配对';
+    };
+    get('usBackup').onclick=()=>{
+      const data=JSON.stringify({version:7,config:pairConfig,rows:pairLink.snapshot()});
+      if(!isIOS()&&tryDownload(data,'tonglin-pair.json','application/json'))return toast('请妥善保管双人备份');
+      const result=shareFile(data,'tonglin-pair.json','application/json');
+      if(result)result.catch(()=>toast('未保存备份'));
+      else toast('当前浏览器无法下载，请使用系统浏览器');
+    };
+    get('usImport').onchange=async function(){
+      try{
+        const backup=JSON.parse(await this.files[0].text());
+        if(backup.version!==7||!Array.isArray(backup.rows))throw Error();
+        if(confirm('恢复自己的配对和共同记录？当前连接将关闭。'))await bindPair(backup.config,backup.rows);
+      }catch{toast('无法读取双人备份')}finally{this.value=''}
+    };
+    get('usDate').onchange=function(){
+      if(this.value&&Date.parse(this.value)>Date.now()+28800000){this.value='';return toast('请选择今天或更早的日期')}
+      pairLink.add('date',{text:this.value});
+    };
+    for(const id of ['usNote','usGift'])get(id).onclick=()=>{
+      const text=get('usText').value.trim();
+      if(id==='usNote'&&!text)return toast('写点想说的话吧');
+      const tree=state.sessions.slice().reverse().find(s=>s.status==='done'&&!s.pairId&&!s.partnerName);
+      if(id==='usGift'){
+        if(!tree)return toast('先独自种成一棵树吧');
+        if(!confirm('把最近一次单人专注的 '+tree.minutes+' 分钟小树和留言送给对方？'))return;
+        pairLink.add('gift',{minutes:tree.minutes,species:tree.species,text});
+      }else pairLink.add('note',{text});
+      get('usText').value='';toast('已保存在本机，等待搭档接收');
+    };
+    get('usInvite').onclick=()=>{
+      if(room||live)return toast('请先离开当前房间或结束专注');
+      if(!pairOnline)return toast('等搭档上线，或者先留张便签');
+      A.unlock();
+      if(proposal&&!proposal.mine){
+        proposal.accepted=true;get('usInvite').disabled=true;
+        get('usOffer').textContent='已就绪，等待同步…';pairLink.send('accept',{id:proposal.id});return;
+      }
+      composing=true;closeSheet(us);openMake();el.btnOk.textContent='发送邀请 · 我已准备好';
+    };
+    get('usDecline').onclick=()=>{if(proposal)pairLink.send('decline',{id:proposal.id});clearProposal()};
+    window.addEventListener('online',()=>pairLink?.resume());
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)pairLink?.resume()});
+    const hash=location.hash||'', incoming=hash.match(/^#pair=([\w-]{32})\.([01])$/);
+    let old;try{old=JSON.parse(localStorage.getItem(pairKey)||'null')}catch{toast('无法读取本机配对记录')}
+    if(incoming){
+      history.replaceState(null,'',location.pathname+location.search);
+      openSheet(us);
+      if(!old){get('usCode').value=hash;return}
+      if(old.secret!==incoming[1])toast('本机已有配对，需先解除才能更换');
+    }
+    if(old)bindPair(old).catch(()=>toast('无法恢复配对，请查看双人备份'));
+    if(hash==='#us')openSheet(us);
+  }
+
+  boot();setupPair();
 
   // 邀请链接：?room=ABC123 打开就自动填码进房
   (function autoJoinFromLink() {

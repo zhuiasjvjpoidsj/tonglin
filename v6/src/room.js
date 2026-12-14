@@ -81,6 +81,9 @@
       if (!ok) { cb(false, err); return; }
       self.send('HELLO', self.myCode, self.myName);
 
+      self.announceTimer=setInterval(function(){
+        if(self.client && self.client.connected){ self.send('HELLO',self.myCode,self.myName); self.client.ping(); }
+      },4000);
       var waited = 0;
       var timer = setInterval(function () {
         waited += 200;
@@ -100,7 +103,7 @@
 
   Room.prototype._open = function (cb) {
     var self = this;
-    var brokers = T.BROKERS;
+    var brokers = T.BROKERS.slice(0,1);
     var i = 0;
 
     function tryNext() {
@@ -108,9 +111,26 @@
       var url = brokers[i++];
       self.client = new T.Client();
       self.client.onMessage = function (topic, payload) { self._onRaw(payload); };
-      self.client.onClose = function () { if (self.onClose) self.onClose(); };
+      var c=self.client;
+      self.client.onClose = function () {
+        if(self.closed || c!==self.client || !self.established)return;
+        self.established=false;
+        if(self.onClose)self.onClose();
+        function resume(){
+          if(self.closed)return;
+          self._open(function(ok){
+            if(self.closed)return;
+            if(!ok){self.retry=setTimeout(resume,5000);return}
+            self.send('HELLO',self.myCode,self.myName);
+            if(self.myReady)self.send('READY','1');
+          });
+        }
+        self.retry=setTimeout(resume,2000);
+      };
       self.client.connect(url, null, 9000, function (ok, err) {
+        if(self.closed){c.close();return}
         if (!ok) { tryNext(); return; }
+        self.established=true;
         self.client.subscribe(topicOf(self.code));
         setTimeout(function () { cb(true, null); }, 250);   // 等订阅生效
       });
@@ -123,21 +143,24 @@
     if (bar <= 0) return;
     var sender = payload.slice(0, bar);
     var line = payload.slice(bar + 1);
-    if (sender === this.myCode) return;          // 自己发的回显
+    if (sender === this.myCode || (this.peerFound && sender !== this.peerCode)) return;          // 自己发的回显
 
     var p = line.split('|');
     this.lastPeerSeen = Date.now();
 
     if (p[0] === 'HELLO') {
-      if (p[1] === this.myCode) return;
+      if (p[1] !== sender || p[1] === this.myCode) return;
       var fresh = !this.peerFound;
       this.peerCode = p[1] || '';
       this.peerName = p[2] || p[1] || '对方';
       this.peerFound = true;
+      if(fresh) this.send('HELLO',this.myCode,this.myName);
       if (fresh && this.onPeerJoin) this.onPeerJoin(this.peerName);
       return;
     }
-    this.inbox.push(line);
+    if(!this.peerFound)return;
+    if(p[0]==='TICK')this.percent=Math.min(100,Math.max(0,Math.round(+p[1]/10)||0));
+    if(!this.onLine)this.inbox.push(line);
     if (this.onLine) this.onLine(line);
   };
 
@@ -162,6 +185,7 @@
   };
 
   Room.prototype.close = function () {
+    this.closed=true;clearTimeout(this.retry);
     if (this.announceTimer) { clearInterval(this.announceTimer); this.announceTimer = 0; }
     if (this.client) {
       try { this.send('BYE'); } catch (e) {}
