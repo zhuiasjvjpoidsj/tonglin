@@ -1,6 +1,6 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-v2';
+const CACHE = 'tonglin-v3';
 const FILES = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
-        return k !== CACHE;
+        return /^tonglin-v[0-9]+$/.test(k) && k !== CACHE;
       }).map(function (k) {
         return caches.delete(k);
       }));
@@ -44,7 +44,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(function (hit) {
+    caches.match(e.request, {cacheName:CACHE}).then(function (hit) {
       if (hit) return hit;
       return fetch(e.request).then(function (res) {
         // 顺手缓存同源的新文件

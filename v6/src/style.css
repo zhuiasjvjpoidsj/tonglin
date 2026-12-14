@@ -739,3 +739,23 @@ textarea#txtBody {
   user-select: all;
 }
 
+
+/* 月份筛选和回忆卡 */
+#reviewMonth {
+  font: inherit;
+  color: inherit;
+  padding: 7px 10px;
+  border: 1px solid rgba(100,130,110,.35);
+  border-radius: 10px;
+  background: transparent;
+}
+#allMonths { margin: 8px 0 12px 6px; }
+#timelineList .tl-tag { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#timelineList .tl-del { min-width: 30px; min-height: 36px; }
+#timelineList [data-tree] { color: #478365; font-size: 24px; }
+#sheetResult #nameTree { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  #timelineList .tl-item { gap: 4px; }
+  #timelineList .tl-state { width: auto; }
+  #timelineList .tl-time { width: auto; }
+}

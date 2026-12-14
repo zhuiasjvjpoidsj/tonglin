@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  var KEY = 'tonglin.account.v1';
+  var KEY = 'tonglin.next.account.v1';
   var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 32 个，256 能整除，取模无偏
 
   function normalizePhone(p) {

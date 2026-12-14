@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=33">
+<link rel="stylesheet" href="src/style.css?v=34">
 </head>
 <body data-season="summer">
 
@@ -122,9 +122,10 @@
   <div class="result-title" id="resultTitle"></div>
   <div class="result-desc" id="resultDesc"></div>
   <div class="detail-list" id="resultDetail"></div>
+  <button class="wide ghost" id="nameTree" type="button">给树起名</button>
   <button class="wide" id="btnAgain">再来一棵</button>
   <div style="height:10px"></div>
-  <button class="wide ghost" id="btnShare" type="button">存成图片</button>
+  <button class="wide ghost" id="btnShare" type="button">保存回忆卡 · 隐藏昵称和标签</button>
   <div style="height:10px"></div>
   <button class="wide ghost" id="btnBackHome" data-close>回林子</button>
 </div>
@@ -257,6 +258,8 @@
   <div class="sheet-handle"></div>
   <h2>时间历程</h2>
   <div class="sub" id="timelineSummary">—</div>
+  <label class="sub">按月回顾 <input type="month" id="reviewMonth"></label>
+  <button class="chip" id="allMonths">全部月份</button>
   <div id="timelineList"></div>
   <div style="height:10px"></div>
   <button class="wide ghost" data-close>收起</button>
@@ -435,14 +438,14 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=33"></script>
-<script src="src/room.js?v=33"></script>
-<script src="src/engine.js?v=33"></script>
-<script src="src/forest.js?v=33"></script>
-<script src="src/audio.js?v=33"></script>
-<script src="src/account.js?v=33"></script>
-<script src="src/stats.js?v=33"></script>
-<script src="src/app.js?v=33"></script>
+<script src="src/mqtt-ws.js?v=34"></script>
+<script src="src/room.js?v=34"></script>
+<script src="src/engine.js?v=34"></script>
+<script src="src/forest.js?v=34"></script>
+<script src="src/audio.js?v=34"></script>
+<script src="src/account.js?v=34"></script>
+<script src="src/stats.js?v=34"></script>
+<script src="src/app.js?v=34"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

@@ -179,7 +179,7 @@
 
     if (s.status !== 'running') return s.status;
     if (mode === 'strict' && awayStartedAt !== null && awayStartedAt !== undefined) {
-      if (now - awayStartedAt > graceMs) return 'failed';
+      if (Math.min(now, s.endsAt) - awayStartedAt > graceMs) return 'failed';
     }
     if (now >= s.endsAt) return 'done';
     return 'running';

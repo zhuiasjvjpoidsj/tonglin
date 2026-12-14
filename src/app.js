@@ -6,7 +6,7 @@
   var F = window.TL.forest;
   var A = window.TL.audio;
 
-  var STORE_KEY = 'tonglin.v1';
+  var STORE_KEY = 'tonglin.legacy.v1';
   var MAX_SESSIONS = 500;
   var HOME_TREE_LIMIT = 36;
 
@@ -45,7 +45,7 @@
   function load() {
     var d = defaults();
     try {
-      var raw = localStorage.getItem(STORE_KEY);
+      var raw = localStorage.getItem(STORE_KEY) || localStorage.getItem('tonglin.v1');
       if (!raw) return d;
       var parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return d;

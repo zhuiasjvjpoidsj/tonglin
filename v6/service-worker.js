@@ -1,18 +1,18 @@
 ﻿// 同林 · service-worker.js —— 把界面文件缓存下来，断网/弱网也能打开。
 // 只在 https 或 localhost 下生效；本地双击 index.html 时浏览器会忽略它，不影响使用。
-const CACHE = 'tonglin-v6-v28';
+const CACHE = 'tonglin-v6-v34';
 const FILES = [
   './',
   './index.html',
-  './src/style.css',
-  './src/mqtt-ws.js',
-  './src/room.js',
-  './src/account.js',
-  './src/stats.js',
-  './src/app.js',
-  './src/engine.js',
-  './src/forest.js',
-  './src/audio.js',
+  './src/style.css?v=34',
+  './src/mqtt-ws.js?v=34',
+  './src/room.js?v=34',
+  './src/account.js?v=34',
+  './src/stats.js?v=34',
+  './src/app.js?v=34',
+  './src/engine.js?v=34',
+  './src/forest.js?v=34',
+  './src/audio.js?v=34',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
@@ -69,12 +69,13 @@ self.addEventListener('fetch', function (e) {
   if (isDoc) {
     e.respondWith(
       fetch(e.request).then(function (res) {
+        if (!res.ok) return res;
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
         return res;
       }).catch(function () {
-        return caches.match(e.request).then(function (hit) {
-          return hit || caches.match('./index.html');
+        return caches.match(e.request, {cacheName: CACHE}).then(function (hit) {
+          return hit || caches.match('./index.html', {cacheName: CACHE});
         });
       })
     );
@@ -82,7 +83,7 @@ self.addEventListener('fetch', function (e) {
   }
 
   e.respondWith(
-    caches.match(e.request).then(function (hit) {
+    caches.match(e.request, {cacheName: CACHE}).then(function (hit) {
       if (hit) return hit;
       return fetch(e.request).then(function (res) {
         // 顺手缓存同源的新文件
@@ -92,7 +93,7 @@ self.addEventListener('fetch', function (e) {
         }
         return res;
       }).catch(function () {
-        return caches.match('./index.html');
+        return Response.error();
       });
     })
   );

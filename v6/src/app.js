@@ -7,12 +7,13 @@
   var A = window.TL.audio;
 
   var STORE_KEY = 'tonglin.v1';
-  var MAX_SESSIONS = 500;
+  var baseline;
   var HOME_TREE_LIMIT = 36;
 
   /* ---------------- 状态 ---------------- */
 
   var state = load();
+  baseline = JSON.parse(JSON.stringify(state));
   var draft = {
     minutes: 25,
     tag: 'study',
@@ -63,11 +64,33 @@
   }
 
   function save() {
-    if (state.sessions.length > MAX_SESSIONS) {
-      state.sessions = state.sessions.slice(-MAX_SESSIONS);
-    }
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      // Keep changes from another tab, including explicit deletions.
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var disk = JSON.parse(raw);
+        var before = new Map(baseline.sessions.map(x => [x.id, x]));
+        var remote = new Map((disk.sessions || []).map(x => [x.id, x]));
+        var local = new Set(state.sessions.map(x => x.id));
+        state.sessions = state.sessions.filter(x => !before.has(x.id) || remote.has(x.id));
+        state.sessions.forEach(function (x) {
+          var old = before.get(x.id), other = remote.get(x.id);
+          if (!old || !other) return;
+          if (old.status === 'running' && other.status !== 'running') Object.assign(x, other);
+          else if (old.treeName === x.treeName && other.treeName !== old.treeName) x.treeName = other.treeName;
+        });
+        remote.forEach(function (x,id) {
+          if (!before.has(id) && !local.has(id)) state.sessions.push(x);
+        });
+        Object.keys(disk.settings || {}).forEach(function (k) {
+          if (JSON.stringify(state.settings[k]) === JSON.stringify(baseline.settings[k])) state.settings[k] = disk.settings[k];
+        });
+        if (Array.isArray(disk.friends) && JSON.stringify(state.friends) === JSON.stringify(baseline.friends)) state.friends = disk.friends;
+      }
+      var data = JSON.stringify(state);
+      localStorage.setItem(STORE_KEY, data);
+      baseline = JSON.parse(data);
+      return true;
     } catch (e) {
       toast('存不进去了：浏览器本地空间满了或被禁用');
     }
@@ -389,7 +412,7 @@
     }
     // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
     if (room && room.isHost) {
-      room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed);
+      room.send('START', now, s.minutes, s.species, s.season, s.tag, s.seed, s.mode, state.settings.graceSec);
     }
     if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
     else A.stop();
@@ -425,6 +448,7 @@
 
     // 立刻落盘：这一局就算被刷新/关掉，下次打开也知道它中断了
     if (!isResume) {
+      s.graceSec = s.graceSec || state.settings.graceSec;
       state.sessions.push(s);
       save();
     }
@@ -445,7 +469,7 @@
 
     var verdict = E.judge(s, {
       now: now,
-      graceSec: state.settings.graceSec,
+      graceSec: s.graceSec || state.settings.graceSec,
       mode: s.mode,
       awayStartedAt: live.awayStart
     });
@@ -487,6 +511,9 @@
     clearInterval(live.timer);
 
     var s = live.session;
+    if (room && s.pairId && status !== 'done' && reason !== 'peer_stop') {
+      room.send('STOP', s.startedAt, s.seed);
+    }
     E.finish(s, status, Date.now(), reason);
 
     if (live.wakeLock) { live.wakeLock.release().catch(function () {}); live.wakeLock = null; }
@@ -515,18 +542,24 @@
     var strict = live.session.mode === 'strict';
 
     if (document.hidden) {
-      if (live.awayStart === null) live.awayStart = Date.now();
+      if (live.awayStart === null) {
+        live.awayStart = live.session.hiddenAt = Date.now();
+        save();
+      }
       if (strict) {
         el.awayBanner.classList.add('show');
-        el.awayBanner.textContent = '不在座了。离开超过 ' + state.settings.graceSec + ' 秒这棵树就没了——现在就回来。';
+        el.awayBanner.textContent = '不在座了。离开超过 ' + (live.session.graceSec || state.settings.graceSec) + ' 秒这棵树就没了——现在就回来。';
       }
     } else {
       if (live.awayStart !== null) {
-        var away = Date.now() - live.awayStart;
+        var away = Math.max(0, Math.min(Date.now(), live.session.endsAt) - live.awayStart);
         live.session.awayMs = (live.session.awayMs || 0) + away;
         live.session.awayCount = (live.session.awayCount || 0) + 1;
         live.awayStart = null;
-        if (strict && away > state.settings.graceSec * 1000) {
+        delete live.session.hiddenAt;
+        delete live.session.resumeAt;
+        save();
+        if (strict && away > (live.session.graceSec || state.settings.graceSec) * 1000) {
           finishLive('failed', 'away');
           return;
         }
@@ -542,7 +575,7 @@
   window.addEventListener('pagehide', function () {
     if (live && !live.finished) {
       // 不判失败：页面可能只是被系统回收，回来还要接着跑
-      live.session.resumeAt = Date.now();
+      live.session.resumeAt = live.session.hiddenAt || Date.now();
       save();
     }
   });
@@ -570,7 +603,7 @@
     var ok = status === 'done';
     var tag = E.tagById(s.tag, state.settings.customTags);
 
-    lastResult = s;
+    bindMemory(s);
     if (ok) treeImage(s.species);          // 提前把树图拉进缓存，存图时才好同步画
     if (el.btnShare) el.btnShare.style.display = ok ? 'block' : 'none';
 
@@ -584,6 +617,7 @@
       el.resultTitle.textContent = status === 'abandoned' ? '你把它放下了' : '这棵没长成';
       el.resultDesc.textContent = status === 'abandoned'
         ? '自己放的，不丢人。'
+        : s.failReason === 'peer_stop' ? '搭档这边已经结束，这棵共同的树没长成。'
         : '离开太久，树在土里就停住了。这一局记在记录里，林子里不留坑。';
     }
 
@@ -595,27 +629,46 @@
     if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
     if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
     el.resultDetail.innerHTML = rows.map(function (r) {
-      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+      return '<div><span>' + r[0] + '</span><span>' + safeText(r[1]) + '</span></div>';
     }).join('');
 
     openSheet(el.sheetResult);
   }
 
+  function safeText(value) {
+    return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function bindMemory(s) {
+    lastResult = s;
+    var ok = s.status === 'done';
+    var b = document.getElementById('nameTree');
+    b.style.display = ok ? 'block' : 'none';
+    if (el.btnShare) el.btnShare.style.display = ok ? 'block' : 'none';
+    b.textContent = s.treeName ? '改名 · ' + s.treeName : '给树起名';
+    b.onclick = function () {
+      var name = prompt('树名仅保存在本地，会印在回忆卡上。最多 12 个字，留空取消命名。', s.treeName || '');
+      if (name === null) return;
+      s.treeName = Array.from(name.trim()).slice(0,12).join('');
+      if (save()) { showTreeDetail(s); renderTimeline(); }
+    };
+  }
   function showTreeDetail(s) {
+    bindMemory(s);
+    if (s.status === "done") treeImage(s.species);
     var tag = E.tagById(s.tag, state.settings.customTags);
     el.resultStage.innerHTML = '';
     var m = F.mount(el.resultStage, treeFor(s), { progress: 1 });
     m.paint(1);
 
     var sp = E.speciesById(s.species);
-    el.resultTitle.textContent = (sp && sp.name) || s.species || '一棵树';
+    el.resultTitle.textContent = s.treeName || (sp && sp.name) || s.species || '一棵树';
 
     var endTs = s.endedAt || s.endsAt;
     var endD = new Date(endTs);
     el.resultDesc.textContent = endD.toLocaleString('zh-CN');
 
     var seasonName = (E.SEASONS.filter(function (x) { return x.id === s.season; })[0] || {}).name || s.season;
-    var stateText = s.status === 'done' ? '长成' : (s.status === 'failed' ? '没长成' : '放弃');
+    var stateText = s.status === 'done' ? '长成' : (s.status === 'unconfirmed' ? '未确认' : s.status === 'failed' ? '没长成' : '放弃');
 
     var rows = [
       ['时长', E.fmtMinutes(s.minutes)],
@@ -641,13 +694,13 @@
 
     // 为什么没长成
     if (s.status === 'failed') {
-      var reason = s.failReason === 'peer_lost' ? '对方掉线了'
+      var reason = s.failReason === 'peer_stop' ? '搭档已结束' : s.failReason === 'peer_lost' ? '对方掉线了'
         : (s.failReason === 'away' ? '离开太久' : (s.failReason || '中断'));
       rows.push(['原因', reason]);
     }
 
     el.resultDetail.innerHTML = rows.map(function (r) {
-      return '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+      return '<div><span>' + r[0] + '</span><span>' + safeText(r[1]) + '</span></div>';
     }).join('');
 
     el.btnAgain.textContent = '再种一棵';
@@ -1061,11 +1114,10 @@
     g.font = '600 128px "PingFang SC","Microsoft YaHei",sans-serif';
     g.fillText(s.minutes + ' 分钟', W / 2, H * 0.755);
 
-    var tag = E.tagById(s.tag, state.settings.customTags);
-    var sub = tag.name + (s.partnerName ? ' · 和 ' + s.partnerName + ' 一起' : '');
+    var sub = (s.treeName || (E.speciesById(s.species) || {}).name || '同林') + (s.partnerName ? ' · 双人共种' : ' · 独自专注');
     g.fillStyle = '#5d6b64';
     g.font = '400 46px "PingFang SC","Microsoft YaHei",sans-serif';
-    g.fillText(sub, W / 2, H * 0.825);
+    g.fillText(sub, W / 2, H * 0.825, W * 0.9);
 
     var d = new Date(s.endedAt || Date.now());
     g.fillStyle = '#93a09a';
@@ -1296,7 +1348,7 @@
         E.tagById(s.tag, state.settings.customTags).name,
         (sp && sp.name) || s.species || '',
         s.season || '',
-        s.status === 'done' ? '长成' : (s.status === 'failed' ? '没长成' : '放弃'),
+        s.status === 'done' ? '长成' : (s.status === 'unconfirmed' ? '未确认' : s.status === 'failed' ? '没长成' : '放弃'),
         Math.round((s.awayMs || 0) / 1000),
         s.awayCount || 0
       ].map(csvCell).join(','));
@@ -1447,9 +1499,27 @@
     openSheet(el.sheetTags);
   });
 
+  var monthInput = document.getElementById('reviewMonth');
+  monthInput.addEventListener('change', renderTimeline);
+  document.getElementById('allMonths').onclick = function () { monthInput.value = ''; renderTimeline(); };
+  el.timelineList.addEventListener('click', function (ev) {
+    var id = ev.target.getAttribute('data-tree');
+    var remove = ev.target.getAttribute('data-remove');
+    if (remove && confirm('删除这一条专注记录？对应的树也会移除。')) {
+      state.sessions = state.sessions.filter(x => String(x.id) !== remove || x.status === 'running');
+      if (save()) { renderTimeline(); renderHome(); }
+      return;
+    }
+    var item = state.sessions.find(x => String(x.id) === id);
+    if (item) { closeSheet(el.sheetTimeline); showTreeDetail(item); }
+  });
   function renderTimeline() {
     if (!el.timelineList) return;
     var list = (state.sessions || []).filter(function (s) { return s.status !== 'running'; });
+    if (monthInput.value) list = list.filter(function (s) {
+      var d = new Date(s.endedAt || s.endsAt);
+      return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) === monthInput.value;
+    });
     list.sort(function (a, b) { return (b.endedAt || b.endsAt) - (a.endedAt || a.endsAt); });
 
     if (!list.length) {
@@ -1477,14 +1547,14 @@
       var tag = E.tagById(s.tag, state.settings.customTags);
       var ok = s.status === 'done';
       var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
-      var state3 = ok ? '长成' : (s.status === 'failed' ? '没长成' : '放弃');
+      var state3 = ok ? '长成' : (s.status === 'unconfirmed' ? '未确认' : s.status === 'failed' ? '没长成' : '放弃');
       html += '<div class="tl-item' + (ok ? '' : ' tl-fail') + '">' +
         '<span class="tl-time">' + hh + ':' + mm + '</span>' +
         '<span class="tl-dot" style="background:' + tag.color + '"></span>' +
-        '<span class="tl-tag">' + tag.name + (s.partnerName ? ' · ' + s.partnerName : '') + '</span>' +
+        '<span class="tl-tag">' + safeText((s.treeName || tag.name) + (s.partnerName ? ' · ' + s.partnerName : '')) + '</span>' +
         '<span class="tl-min">' + E.fmtMinutes(s.minutes) + '</span>' +
         '<span class="tl-state">' + state3 + '</span>' +
-        '<button class="tl-del" data-del="' + s.id + '" title="删掉这条">×</button>' +
+        '<button class="tl-del" data-tree="' + safeText(s.id) + '" aria-label="查看详情">›</button><button class="tl-del" data-remove="' + safeText(s.id) + '" aria-label="删除记录">×</button>' +
         '</div>';
     });
     el.timelineList.innerHTML = html;
@@ -1624,18 +1694,24 @@
   function boot() {
     applySeason();
     A.setVolume(state.settings.volume);
-    // 上次没走完的那一局：没到点就接着跑，到点算长成
+    // 严格模式先检查离开时间，双人局不在本地补判成功。
     var running = state.sessions.filter(function (s) { return s.status === 'running'; });
     if (running.length) {
       var nowMs = Date.now();
       var keep = null;
       for (var ri = 0; ri < running.length; ri++) {
         var rs = running[ri];
-        if (nowMs < rs.endsAt) {
-          if (!keep) keep = rs;
-        } else {
-          E.finish(rs, 'done', rs.endsAt, null);
-        }
+        var left = rs.hiddenAt || rs.resumeAt || null;
+        var result = E.judge(rs, { now: nowMs, awayStartedAt: left, graceSec: rs.graceSec || state.settings.graceSec });
+        if (result === 'failed') E.finish(rs, 'failed', Math.min(nowMs,rs.endsAt), 'away');
+        else if (rs.pairId || rs.partnerName || (rs.mode === 'strict' && !left)) {
+          E.finish(rs, 'unconfirmed', Math.min(nowMs,rs.endsAt));
+        } else if (result === 'done') E.finish(rs, 'done', rs.endsAt);
+        else if (!keep) {
+          keep = rs;
+          delete rs.hiddenAt;
+          delete rs.resumeAt;
+        } else E.finish(rs, 'unconfirmed', nowMs);
       }
       save();
       if (keep) {
@@ -1711,6 +1787,7 @@
     if (live) return;                       // 自己已经在专注，忽略
     var at = parseInt(p[1], 10);
     if (!at || isNaN(at)) at = Date.now();
+    if (state.sessions.some(x => x.startedAt === at && x.seed === +p[6])) return;
     var mins = parseInt(p[2], 10);
     if (!mins || isNaN(mins)) mins = 25;
     var s = E.createSession({
@@ -1719,13 +1796,14 @@
       species: p[3] || 'oak',
       season: p[4] || state.settings.season,
       seed: (function () { var v = parseInt(p[6], 10); return isNaN(v) ? null : v; })(),
-      mode: state.settings.mode,
+      mode: /^(strict|loose)$/.test(p[7]) ? p[7] : state.settings.mode,
       startedAt: at
     });
     if (room) {
       s.pairId = room.peerCode || null;
       s.partnerName = room.peerName || null;
     }
+    if (GRACE_CHOICES.indexOf(+p[8]) >= 0) s.graceSec = +p[8];
     closeSheet(el.sheetRoom);
     enterFocus(s);
     toast('对方开局了，跟上');
@@ -1779,6 +1857,11 @@
     r.onLine = function (line) {
       var p = line.split('|');
       if (p[0] === 'SIGNAL' && p[1]) { toast(r.peerName + '：' + p[1]); return; }
+      if (p[0] === 'STOP' && live && room === r && live.session.pairId &&
+          +p[1] === live.session.startedAt && +p[2] === live.session.seed) {
+        finishLive('failed', 'peer_stop');
+        return;
+      }
       if (p[0] === 'START') { onPeerStart(p); return; }
     };
     return r;
