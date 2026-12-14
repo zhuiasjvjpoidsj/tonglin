@@ -818,3 +818,52 @@ textarea#txtBody {
 #tlURL,#tlRecovery{font-family:monospace!important;font-size:12px!important;overflow-wrap:anywhere}
 #usSheet #tlShare textarea{resize:vertical}
 #tlSaved{display:block;line-height:1.6}
+
+/* 湖畔小屋 */
+.app {max-width:800px;padding-top:calc(10px + env(safe-area-inset-top))}
+.topbar {padding:10px 0 15px;gap:8px}
+.brand {margin-right:auto;letter-spacing:.12em;font-weight:700}
+.topbar .icon-btn {border:0;background:transparent;font-size:17px}
+.haven {position:relative;border:1px solid rgba(51,82,66,.1);border-radius:26px;background:var(--card);overflow:hidden;box-shadow:0 16px 50px -35px #133d39}
+.vista {background:#20394c;overflow:hidden}
+.vista svg {display:block;width:100%;height:auto}
+.vista [data-decor].off {display:none}
+.vistaHead {position:absolute;top:0;left:0;right:0;padding:15px 20px;color:white;display:flex;align-items:center;justify-content:space-between;font:600 19px var(--serif);letter-spacing:.12em;text-shadow:0 2px 5px #26404a}
+.vistaHead button {font:500 12px var(--font);border:1px solid #ffffff70;border-radius:18px;background:#142f3655;color:white;padding:7px 13px}
+#usOpen {background:none;border:0;margin:0;color:var(--ink);padding:17px 21px 13px;width:100%;border-radius:0}
+#usOpen small {color:var(--ink-soft);font-size:12px}
+#usOpen i {color:var(--accent)}
+#monthCard {border-top:1px solid var(--line);width:calc(100% - 40px);margin:0 20px;padding:15px 0 19px;display:grid;grid-template-columns:auto auto;text-align:left;align-items:center;gap:10px 5px;font-size:13px;color:var(--ink-soft)}
+#monthCard b {text-align:right;color:var(--accent);font-weight:600}
+#goalBar {appearance:none;display:block;grid-column:1/-1;width:100%;height:7px;border:none;accent-color:var(--accent);border-radius:9px;overflow:hidden;background:var(--accent-soft)}
+#goalBar::-webkit-progress-bar {background:var(--accent-soft)}
+#goalBar::-webkit-progress-value {background:var(--accent);border-radius:9px}
+.personalTitle {font-size:16px;margin:23px 0 12px;letter-spacing:.08em}
+.stats {padding:14px 0;background:#ffffffaa;border-radius:18px;margin-bottom:15px}
+.stat b {font-size:23px}
+#cabinPreview {border-radius:14px;margin-top:12px}
+#cabinSheet {line-height:1.55}
+#cabinSheet h3 {font-size:15px;margin:16px 0 10px}
+#cabinSheet .sub {line-height:1.6;margin:10px 0;color:var(--ink-soft)}
+#decorList {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#decorList button {padding:10px 6px;border:1px solid var(--line);border-radius:13px;font-size:14px;background:var(--card)}
+#decorList small,#allowWrap small {display:block;color:var(--ink-soft);font-size:11px;margin-top:4px;line-height:1.5}
+#decorList button[aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+#decorList button:disabled {opacity:.65;cursor:default}
+#goalInput {max-width:38%;border:1px solid var(--line);border-radius:12px;background:var(--sky-1);padding:10px;color:inherit;font:inherit}
+#goalForm {display:flex;gap:8px;align-items:center;font-size:14px}
+#goalForm button {margin-left:auto;background:var(--accent);color:white}
+#allowWrap,#visitor {display:block;background:var(--accent-soft);padding:13px 15px;border-radius:15px;font-size:14px;margin:12px 0}
+#allowWrap input {accent-color:var(--accent)}
+#visitor {margin:0 16px 14px;color:var(--ink)}
+#visitor div {display:flex;gap:8px;margin-top:10px}
+#visitor button,#stopVisit {padding:9px 13px;border-radius:18px;font-size:13px;background:var(--card)}
+#visitJoin {background:var(--accent)!important;color:white}
+#visitJoin:disabled {opacity:.55}
+#stopVisit {margin-top:8px;color:var(--accent)}
+.cta-bar {gap:8px;max-width:800px;margin:auto;z-index:30}
+.cta-bar .cta {width:auto;flex:1 0 auto;letter-spacing:.03em;padding:16px 11px}
+.cta-bar .ghost-cta {background:var(--card);color:var(--accent);box-shadow:0 2px 14px #16372610}
+.cta-bar #btnStart {flex-grow:3}
+@media(max-width:440px){.topbar{gap:2px}.vistaHead{padding:10px 13px;font-size:16px}.vistaHead button{padding:5px 10px}.haven{border-radius:20px}.cta-bar .cta{padding:14px 6px;font-size:13px}.stat b{font-size:20px}#monthCard{font-size:12px}.vista svg{width:110%;margin-left:-5%}}
+@media(min-width:760px){.app{padding-top:20px}.topbar{padding-bottom:20px}.vistaHead{font-size:23px;padding:22px 26px}.haven #usOpen{padding-left:26px}.haven #monthCard{margin:0 26px;width:calc(100% - 52px)}}

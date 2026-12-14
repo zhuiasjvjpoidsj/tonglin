@@ -20,7 +20,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="同林">
-<link rel="stylesheet" href="src/style.css?v=36">
+<link rel="stylesheet" href="src/style.css?v=37">
 </head>
 <body data-season="summer">
 
@@ -36,7 +36,14 @@
     <button class="icon-btn" id="btnSettings" aria-label="设置">⚙</button>
   </header>
 
-  <button id="usOpen" type="button"><img src="src/trees/cherry_mature.png" alt=""><span><b>我们的森林</b><small id="usHint">和一个人，种一片只属于彼此的林子</small></span><i>›</i></button>
+  <section class="haven">
+    <div class="vista" id="vista"></div>
+    <div class="vistaHead"><span>湖畔小屋</span><button id="furnish">布置小屋</button></div>
+    <button id="usOpen" type="button"><span><b>我们的森林</b><small id="usHint">点击配对，开始共同种树</small></span><i>›</i></button>
+    <div id="visitor" hidden><span id="visitTime" role="status"></span><div><button id="visitJoin">加入陪伴</button><button id="visitCheer">给搭档加油</button></div></div>
+    <button id="monthCard"><span id="monthLabel">本月共同目标</span><b id="goalText">设置目标 ›</b><progress id="goalBar" value="0" max="1"></progress></button>
+  </section>
+  <h2 class="personalTitle">我的专注</h2>
   <section class="stats">
     <div class="stat"><b id="statStreak">0</b><span>连续天数</span></div>
     <div class="stat"><b id="statToday">0</b><span>今日分钟</span></div>
@@ -58,7 +65,7 @@
 
 <div class="cta-bar">
   <button class="cta" id="btnStart">开始专注</button>
-  <button class="cta ghost-cta" id="btnRoom">一起种</button>
+  <button class="cta ghost-cta" id="btnRoom">临时房间</button>
   <button class="cta ghost-cta" id="btnStats">统计</button>
 </div>
 
@@ -66,6 +73,20 @@
 <div class="sheet-mask" id="sheetMask"></div>
 
 <!-- 开种 -->
+<div class="sheet" id="cabinSheet">
+    <div class="handle"></div>
+    <button class="chip" id="cabinClose" style="float:right">收起</button>
+    <h2>湖畔小屋</h2>
+    <div class="vista" id="cabinPreview"></div>
+    <button class="wide" id="pairFromCabin" hidden>去配对，开启共同小屋</button>
+    <h3 id="cabinHours"></h3>
+    <div id="decorList"></div>
+    <p class="sub">共同专注即可解锁，随时开关，不扣时间。两个人都可以布置。</p>
+    <h3>本月共同目标</h3>
+    <form id="goalForm"><input type="number" required id="goalInput" min="1" max="44640" step="1" aria-label="目标分钟数"> 分钟 <button class="chip" type="submit">保存目标</button></form>
+    <p id="goalNote" class="sub"></p>
+    <p class="sub">按北京时间的共同开始日期计入月份，默认每月 10 小时。中途加入时，只计双方都完成的共同整分钟。</p>
+  </div>
 <div class="sheet" id="usSheet">
   <div class="handle"></div><button id="usClose" class="chip" style="float:right">收起</button>
   <h2>我们的森林</h2>
@@ -111,6 +132,7 @@
         <small role="status" id="tlSaved"></small>
       </details>
     </div>
+    <div id="visitInside" hidden><button id="backToVisit" class="wide">搭档正在专注 · 去陪伴</button></div>
     <div id="usOffer" role="status"></div>
     <button id="usInvite" class="wide">邀请对方一起专注</button>
     <button id="usDecline" class="wide ghost" hidden>暂时不方便</button>
@@ -176,6 +198,8 @@
     <div class="chips" id="peerRow"></div>
   </div>
 
+  <label id="allowWrap" hidden><input id="allowLate" type="checkbox"> 允许搭档中途加入这一次专注
+    <small>搭档可看到已专注时间与结束时间。各自独立计时，一方退出，另一方仍能继续。</small></label>
   <button class="wide" id="btnOk">种下</button>
 </div>
 
@@ -488,6 +512,7 @@
 
   <div class="away-banner" id="awayBanner"></div>
 
+  <button id="stopVisit" hidden>正在等搭档 · 关闭加入</button>
   <div class="focus-peer" id="focusPeer"></div>
 
   <div class="signal-row" id="signalRow">
@@ -505,17 +530,18 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="src/mqtt-ws.js?v=36"></script>
-<script src="src/room.js?v=36"></script>
-<script src="src/engine.js?v=36"></script>
-<script src="src/forest.js?v=36"></script>
-<script src="src/audio.js?v=36"></script>
-<script src="src/account.js?v=36"></script>
-<script src="src/stats.js?v=36"></script>
-<script src="src/qrcode.js?v=36"></script>
-<script src="src/cloud.js?v=36"></script>
-<script src="src/paired.js?v=36"></script>
-<script src="src/app.js?v=36"></script>
+<script src="src/mqtt-ws.js?v=37"></script>
+<script src="src/room.js?v=37"></script>
+<script src="src/engine.js?v=37"></script>
+<script src="src/forest.js?v=37"></script>
+<script src="src/audio.js?v=37"></script>
+<script src="src/account.js?v=37"></script>
+<script src="src/stats.js?v=37"></script>
+<script src="src/qrcode.js?v=37"></script>
+<script src="src/cloud.js?v=37"></script>
+<script src="src/paired.js?v=37"></script>
+<script src="src/lodge.js?v=37"></script>
+<script src="src/app.js?v=37"></script>
 <script>
   // 只有 https / localhost 下注册才有效；本地双击打开会静默失败，不影响使用
   if ('serviceWorker' in navigator) {

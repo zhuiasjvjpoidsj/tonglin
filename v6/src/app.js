@@ -357,6 +357,10 @@
   }
 
   function openMake() {
+    if(lodge){
+      get('allowWrap').hidden=!pairLink||!!room||composing||!!proposal;
+      get('allowLate').checked=false;
+    }
     el.btnOk.textContent=room?'我已准备好 · 一起开始':'种下';
     renderGraceRow();
     renderStrictRow();
@@ -399,6 +403,7 @@
 
   function startSession() {
     if(live)return;
+    if(joining)return toast('正在连接搭档，请稍候');
     if(composing)return offer();
     if(room && (!room.isHost||!room.peerReady||!room.ready()))return toast('请等对方准备就绪');
     var now = Date.now()+(room?3000:0);
@@ -410,6 +415,9 @@
       mode: state.settings.mode,
       startedAt: now
     });
+    if(lodge && !room && pairLink && get('allowLate').checked&&!get('allowWrap').hidden){
+      s.door=pairApi.secret();s.space=pairLink.channel;lastOffer=0;
+    }
     // 联机局记下搭档，事后看记录才知道跟谁一起种的
     if (room) {
       s.pairId = room.peerCode || null;
@@ -460,6 +468,11 @@
     }
     applySeasonToBody(s.season);
     requestWakeLock();
+    if(lodge){
+      joining=null;visitor=null;showVisitor();
+      get('stopVisit').hidden=!s.door;
+      if(s.late)lateButtons(true);
+    }
     live.timer = setInterval(loop, 250);   // 用定时器而不是 rAF：后台标签页被节流也不会停
     loop();
   }
@@ -496,6 +509,7 @@
       finishLive('done', null);return;
     }
 
+    lateTick(s,now);
     var p = E.progress(s, now);
     live.paint(p);
 
@@ -540,6 +554,10 @@
       room=null;
     }
     E.finish(s, status, Date.now(), reason);
+    if(lodge){
+      if(s.door)stopOffering(s);
+      if(s.late){try{lateResult(s)}catch{toast('共同记录待同步')}}
+    }
 
     if (live.wakeLock) { live.wakeLock.release().catch(function () {}); live.wakeLock = null; }
 
@@ -655,6 +673,7 @@
       ['标签', tag.name],
       ['结束时间', E.fmtHM(s.endedAt || Date.now())]
     ];
+    if(s.late)rows.push(['中途陪伴',pairView?.states.get(s.late.id)==='done'?s.late.minutes+' 分钟':status==='done'?'在共同森林查看结果':'未完成']);
     if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
     if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
     el.resultDetail.innerHTML = rows.map(function (r) {
@@ -1705,7 +1724,7 @@
   el.btnOk.addEventListener('click', startSession);
   el.sheetMask.addEventListener('click', function () {
     composing=false;
-    [us,el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetFriends, el.sheetTimeline, el.sheetTags, el.sheetAch, el.sheetText, el.sheetRoom].forEach(closeSheet);
+    [get('cabinSheet'),us,el.sheetMake, el.sheetResult, el.sheetSettings, el.sheetStats, el.sheetAccount, el.sheetFriends, el.sheetTimeline, el.sheetTags, el.sheetAch, el.sheetText, el.sheetRoom].forEach(closeSheet);
     renderHome();
   });
   el.btnBackHome.addEventListener('click', function () {
@@ -2042,6 +2061,11 @@
   if (sigRow) sigRow.addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-sig]');
     if (!b) return;
+    if(live?.session.late && pairLink){
+      if(Date.now()-lastSignal<5000)return toast('稍等几秒再送出');
+      lastSignal=Date.now();const signal=b.getAttribute('data-sig');
+      pairLink.send('visitSignal',{id:live.session.late.id,signal});animateSignal(signal);toast('已发送：'+signal);return;
+    }
     if(!room)return;
     if(Date.now()-lastSignal<5000)return toast('稍等几秒再送出');
     lastSignal=Date.now();room.send('SIGNAL',b.getAttribute('data-sig'));
@@ -2105,6 +2129,7 @@
   }
   function pairMessage(kind,data){
     if(!pairLink)return;
+    lateMessage(kind,data);
     if(kind==='line'){
       if(!room?.paired || !Array.isArray(data) || !live || data.pop()!==live.session.shared)return;
       const type=data[0];
@@ -2114,7 +2139,7 @@
       room.onLine(data.join('|'));return;
     }
     if(kind==='invite' && proposal?.mine && !proposal.accepted && pairConfig.side===1)clearProposal();
-    if(kind==='invite' && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
+    if(kind==='invite' && !joining && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
         data.minutes>=1 && data.minutes<=120 && E.SPECIES.some(sp=>sp.id===data.species) &&
         E.SEASONS.some(x=>x.id===data.season)){
       setProposal({...data,mine:false,accepted:false});openSheet(us);toast('搭档想和你一起种树');return;
@@ -2146,6 +2171,7 @@
   function dateLabel(t){return new Date(t).toLocaleDateString('zh-CN')}
   function pairChanged(events){
     const view=pairView=pairApi.forest(events);
+    homeUpdate(events,view);
     get('tlMembers').textContent=new Set(events.filter(e=>e.kind==='member').map(e=>e.by)).size===2?'双方已加入':'等待搭档加入';
     let dirty=false;
     state.sessions.forEach(s=>{
@@ -2213,6 +2239,7 @@
     pairLink=await pairApi.connect(config,{cloud:text=>get('tlCloud').textContent=text,change:pairChanged,status:pairStatus,message:pairMessage,notice:toast});
     get('tlNumber').textContent='TL-'+pairLink.channel.slice(3,15);
     if(rows)pairLink.importRows(rows);
+    if(lodge)state.sessions.filter(s=>s.late).forEach(lateResult);
     pairChanged(pairLink.snapshot());
     const unfinished=state.sessions.find(s=>s.status==='running'&&s.shared&&s.pairId===pairLink.channel);
     if(unfinished&&!live){
@@ -2308,6 +2335,7 @@
       if(live||room?.paired)return;
       if(!confirm('解除本机连接？请先备份。对方已有的记录和密钥仍然有效。'))return;
       hideCodes();pairLink?.close();pairLink=null;pairConfig=null;pairOnline=false;localStorage.removeItem(pairKey);clearProposal();
+      if(lodge){visitor=joining=pairView=null;homeUpdate();showVisitor()}
       get('usCode').value='';get('usSetup').hidden=false;get('usBound').hidden=true;get('usHint').textContent='点击配对';
     };
     get('usBackup').onclick=()=>{
@@ -2372,7 +2400,153 @@
     });
   }
 
-  boot();setupPair();
+  // 中途陪伴保留两个独立的个人计时，只有共同的时间段参与双人结算。
+  const lodge=window.TL.lodge;
+  let homeModel,visitor=null,joining=null,visitSeen=0,lastOffer=0,latePing=0,peerPing=0,peerPart=0;
+  function homeUpdate(events=[],view={minutes:0,trees:[]}){
+    if(!lodge)return;
+    const m=homeModel=lodge.model(events,view,Date.now());
+    const paired=!!pairConfig;
+    get('monthLabel').textContent=Number(m.period.slice(5))+' 月共同目标';
+    get('goalText').textContent=!paired?'配对后设置 ›':(m.minutes>=m.goal?'已达成 · ':'')+m.minutes+' / '+m.goal+' 分钟';
+    get('goalBar').max=m.goal;get('goalBar').value=m.minutes;
+    get('cabinHours').textContent='一起专注了 '+E.fmtMinutes(m.total);
+    if(document.activeElement!==get('goalInput'))get('goalInput').value=m.goal;
+    get('goalNote').textContent=paired?(m.minutes>=m.goal?'本月目标达成，继续一起种树吧。':'还差 '+E.fmtMinutes(m.goal-m.minutes)+' · 两个人都能调整目标。'):'配对后就能共同布置小屋和设置目标。';
+    get('goalInput').disabled=!paired;
+    get('goalForm').querySelector('button').disabled=!paired;
+    const list=get('decorList');list.innerHTML='';
+    for(const item of m.items){
+      const b=document.createElement('button'),caption=document.createElement('small');
+      b.type='button';b.textContent=item.label;
+      caption.textContent=!item.available?'再专注 '+E.fmtMinutes(item.cost-m.total):item.on?'已布置 ✓':'点击布置';
+      b.appendChild(caption);b.disabled=!paired||!item.available;
+      b.setAttribute('aria-pressed',String(item.on));
+      b.onclick=()=>{if(pairLink)pairLink.add('decor',{item:item.key,on:!item.on})};
+      list.appendChild(b);
+      if(item.key==='roof')get('vista').style.setProperty('--tile',item.on?'#bd6244':'#45626b');
+      else get('vista').querySelector('[data-decor="'+item.key+'"]').classList.toggle('off',!item.on);
+    }
+    // 复用同一幅小屋，避免预览重复使用渐变和图形 ID。
+    get('cabinPreview').innerHTML=get('vista').innerHTML.replace(/id="/g,'id="prev-').replace(/url\(#/g,'url(#prev-').replace(/href="#/g,'href="#prev-');
+    get('cabinPreview').style.setProperty('--tile',get('vista').style.getPropertyValue('--tile'));
+  }
+  function showVisitor(){
+    const now=Date.now();
+    if(visitor&&(now-visitSeen>14000||visitor.end-now<60000))visitor=null;
+    const visible=!!visitor&&pairOnline&&!live&&!room&&!proposal&&!composing;
+    get('visitor').hidden=get('visitInside').hidden=!visible;
+    if(!visible)return;
+    get('visitTime').textContent='搭档已专注 '+Math.max(0,Math.floor((now-visitor.start)/60000))+' 分钟 · '+E.fmtHM(visitor.end)+' 结束';
+    get('visitJoin').disabled=!!joining;
+    get('visitJoin').textContent=joining?'连接中…':'加入陪伴 · 还剩 '+Math.floor((visitor.end-now)/60000)+' 分钟';
+  }
+  function lateButtons(visible){
+    get('stopVisit').hidden=true;
+    get('signalRow').style.display=visible?'flex':'none';
+    get('focusPeer').style.display=visible?'block':'none';
+  }
+  function stopOffering(s){
+    if(s.door&&pairLink)pairLink.send('doorClosed',{id:s.door});
+    delete s.door;get('stopVisit').hidden=true;save();
+  }
+  function lateTick(s,now){
+    if(!lodge||!pairLink||s.space!==pairLink.channel)return;
+    if(s.door && !s.late){
+      get('stopVisit').hidden=false;
+      if(s.endsAt-now<60000){stopOffering(s);return}
+      if(now-lastOffer>=3000){
+        lastOffer=now;pairLink.send('door',{id:s.door,start:s.startedAt,end:s.endsAt});
+      }
+    }
+    if(s.late&&now-latePing>=2000){
+      latePing=now;
+      pairLink.send('visitPulse',{id:s.late.id,part:Math.floor(100*E.progress(s,now))});
+      get('focusPeer').textContent=s.leftEarly?'搭档已结束 · 你可以继续':now-peerPing>14000?'搭档暂时离线 · 你可以继续':'一起专注中 · 搭档 '+peerPart+'%';
+    }
+  }
+  function lateMessage(kind,d){
+    if(!lodge||!d||typeof d.id!=='string')return;
+    const now=Date.now(),s=live&&!live.finished?live.session:null;
+    if(kind==='door'&&!s&&!room&&/^[\w-]{32}$/.test(d.id)&&Number.isSafeInteger(d.start)&&Number.isSafeInteger(d.end)&&d.start<=now+5000&&d.end-now>=60000&&d.end-d.start<=7200000){
+      visitor=d;visitSeen=now;showVisitor();
+    }
+    if(kind==='doorClosed'&&visitor?.id===d.id){visitor=null;showVisitor()}
+    if(kind==='cheer'&&s?.door===d.id)animateSignal('加油');
+    if(kind==='visitAsk'&&s && !s.late && s.door===d.id && s.space===pairLink.channel && s.endsAt-now>=60000){
+      const start=now;
+      const late={id:d.id,start,end:s.endsAt,minutes:Math.floor((s.endsAt-start)/60000),season:s.season,species:s.species,seed:s.seed};
+      s.late=late;delete s.door;save();lateButtons(true);peerPing=now;peerPart=0;
+      pairLink.send('visitStart',late);toast('搭档来陪你啦');
+    }else if(kind==='visitAsk'&&s?.late?.id===d.id&&now-s.late.start<10000){
+      pairLink.send('visitStart',s.late);
+    }
+    if(kind==='visitStart'&&joining===d.id&&!room&&!live&&Math.abs(now-d.start)<12000&&d.end>now&&d.end-d.start<=7200000&&d.minutes===Math.floor((d.end-d.start)/60000)&&d.minutes>=1&&E.SPECIES.some(x=>x.id===d.species)&&E.SEASONS.some(x=>x.id===d.season)){
+      visitor=null;joining=null;showVisitor();peerPing=now;peerPart=0;
+      const guest=E.createSession({startedAt:d.start,minutes:d.minutes,tag:'study',species:d.species,season:d.season,seed:d.seed,mode:state.settings.mode});
+      Object.assign(guest,{minutes:d.minutes,endsAt:d.end,late:d,space:pairLink.channel});
+      enterFocus(guest);lateButtons(true);toast('已加入，和搭档一起结束');
+    }
+    if(s?.late?.id===d.id){
+      if(kind==='visitPulse'){peerPing=now;peerPart=Math.max(0,Math.min(100,+d.part||0))}
+      if(kind==='visitSignal')animateSignal(d.signal);
+      if(kind==='visitLeft'){s.leftEarly=true;toast('搭档已结束，你的计时继续')}
+    }
+  }
+  function lateResult(s){
+    const d=s.late;
+    if(!d||s.status==='running'||!pairLink||s.space!==pairLink.channel)return;
+    if(pairLink.snapshot().some(e=>e.kind==='result'&&e.tree===d.id&&e.by===pairConfig.side))return;
+    const status=s.status==='done'?'done':'failed';
+    if(status==='failed')pairLink.send('visitLeft',{id:d.id});
+    pairLink.add('result',{tree:d.id,status,minutes:d.minutes,start:d.start,species:d.species,season:d.season,seed:d.seed});
+  }
+  function setupLodge(){
+    if(!lodge)return;
+    const icons={
+      btnAch:'M7 4H17V10A5 5 0 0 1 7 10ZM7 6H3Q3 13 8 12M17 6H21Q21 13 16 12M12 15V20M8 20H16',
+      btnTags:'M3 4H12L21 13 13 21 3 11ZM8 8H8.1',
+      btnTimeline:'M4 8A9 9 0 1 1 4 16M4 3V8H9M12 7V12L16 14',
+      btnFriends:'M15 19V17C15 12 3 12 3 17V19M12 8A3 3 0 1 1 6 8 3 3 0 1 1 12 8M16 5Q21 8 16 11M17 14Q22 15 21 19',
+      btnAccount:'M16 8A4 4 0 1 1 8 8 4 4 0 1 1 16 8M5 20C5 12 19 12 19 20',
+      btnSettings:'M3 7H7M11 7H21M3 17H13M17 17H21M11 7A2 2 0 1 1 7 7 2 2 0 1 1 11 7M17 17A2 2 0 1 1 13 17 2 2 0 1 1 17 17'
+    };
+    Object.entries(icons).forEach(([id,path])=>{
+      const b=get(id);b.title=b.getAttribute('aria-label');b.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+    });
+    get('vista').innerHTML=lodge.landscape();homeUpdate();
+    get('furnish').onclick=get('monthCard').onclick=()=>{
+      homeUpdate(pairLink?.snapshot(),pairView||undefined);get('pairFromCabin').hidden=!!pairLink;openSheet(get('cabinSheet'));
+    };
+    get('pairFromCabin').onclick=()=>{closeSheet(get('cabinSheet'));openSheet(us)};
+    get('cabinClose').onclick=()=>closeSheet(get('cabinSheet'));
+    get('goalForm').onsubmit=e=>{
+      e.preventDefault();const minutes=Number(get('goalInput').value);
+      if(!Number.isInteger(minutes)||minutes<1||minutes>44640||!pairLink)return toast('请输入有效的整分钟数');
+      pairLink.add('goal',{minutes,month:lodge.month(Date.now())});toast('目标已保存');
+    };
+    get('stopVisit').onclick=()=>{if(live)stopOffering(live.session)};
+    get('backToVisit').onclick=()=>{closeSheet(us);get('visitor').scrollIntoView({block:'center'})};
+    get('visitCheer').onclick=()=>{
+      if(!visitor||!pairLink)return;
+      if(Date.now()-lastSignal<5000)return toast('稍后再送出');
+      lastSignal=Date.now();pairLink.send('cheer',{id:visitor.id});toast('已送出加油');
+    };
+    get('visitJoin').onclick=()=>{
+      if(!pairLink||!visitor||live||room||joining||proposal)return;
+      A.unlock();joining=visitor.id;showVisitor();
+      const id=joining;
+      const ask=()=>{if(joining===id&&pairLink)pairLink.send('visitAsk',{id})};
+      ask();setTimeout(ask,2600);
+      setTimeout(()=>{if(joining===id){joining=null;showVisitor();toast('没有收到回应，请重试')}},9000);
+    };
+    setInterval(()=>{
+      showVisitor();
+      if(homeModel.period!==lodge.month(Date.now()))homeUpdate(pairLink?.snapshot(),pairView||undefined);
+    },1000);
+  }
+
+  setupLodge();boot();setupPair();
 
   // 邀请链接：?room=ABC123 打开就自动填码进房
   (function autoJoinFromLink() {

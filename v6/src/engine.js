@@ -160,7 +160,7 @@
   }
 
   function progress(s, now) {
-    var total = s.minutes * 60000;
+    var total = s.endsAt - s.startedAt || s.minutes * 60000;
     if (total <= 0) return 1;
     var p = elapsedMs(s, now) / total;
     return p < 0 ? 0 : p > 1 ? 1 : p;

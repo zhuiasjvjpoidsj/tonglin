@@ -62,7 +62,7 @@
     let lastPull=0,lastPing=0,lastSync=0;
     const session=random(8);
     const valid=e=>e && /^[\w-]{16}$/.test(e.id) && [0,1].includes(e.by) && Number.isFinite(e.time) &&
-      ['result','gift','note','name','date','receipt','member'].includes(e.kind);
+      ['result','gift','note','name','date','receipt','member','decor','goal'].includes(e.kind);
     function read(){
       for(let i=0;i<localStorage.length;i++){
         const k=localStorage.key(i);
