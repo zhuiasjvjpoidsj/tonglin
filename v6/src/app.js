@@ -449,7 +449,7 @@
     if (peerEl2) { peerEl2.style.display = room ? 'block' : 'none'; peerEl2.textContent = ''; }
 
     var mounted = F.mount(el.focusStage, tree, { progress: 0 });
-    el.focusTime.textContent = E.fmtClock(s.minutes * 60000);
+    el.focusTime.textContent = E.fmtClock(s.endsAt-s.startedAt);
     live = {
       session: s,
       awayStart: null,
@@ -673,7 +673,10 @@
       ['标签', tag.name],
       ['结束时间', E.fmtHM(s.endedAt || Date.now())]
     ];
-    if(s.late)rows.push(['中途陪伴',pairView?.states.get(s.late.id)==='done'?s.late.minutes+' 分钟':status==='done'?'在共同森林查看结果':'未完成']);
+    if(s.late){
+      const result=pairView?.states.get(s.late.id);
+      rows.push(['中途陪伴',result==='done'?E.fmtMinutes(s.late.minutes):result==='failed'?'未共同完成':'等待搭档确认']);
+    }
     if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
     if (s.awayCount) rows.push(['中途离开', s.awayCount + ' 次，共 ' + Math.round((s.awayMs || 0) / 1000) + ' 秒']);
     el.resultDetail.innerHTML = rows.map(function (r) {
@@ -727,6 +730,10 @@
       ['结果', stateText]
     ];
     if (s.partnerName) rows.splice(2, 0, ['一起种', s.partnerName]);
+    if(s.late){
+      const result=pairView?.states.get(s.late.id);
+      rows.push(['中途陪伴',result==='done'?E.fmtMinutes(s.late.minutes):result==='failed'?'未共同完成':'等待搭档确认']);
+    }
 
     // 开始与结束时间
     if (s.startedAt) {
@@ -2188,6 +2195,13 @@
       if(tree && (s.treeName||'')!==tree.name){s.treeName=tree.name;dirty=true}
     });
     if(dirty){save();renderHome()}
+    if(lastResult?.late && el.sheetResult.classList.contains('open') && view.states.has(lastResult.late.id)){
+      const result=view.states.get(lastResult.late.id);
+      if(result!=='unconfirmed'){
+        const line=Array.from(el.resultDetail.children).find(x=>x.firstElementChild?.textContent==='中途陪伴');
+        if(line)line.lastElementChild.textContent=result==='done'?E.fmtMinutes(lastResult.late.minutes):'未共同完成';
+      }
+    }
     get('usTotals').textContent='一起专注 '+view.days+' 天　·　'+view.trees.length+' 棵树　·　'+E.fmtMinutes(view.minutes);
     const btns=get('usTrees');btns.innerHTML='';
     for(const t of view.trees.slice().reverse()){
@@ -2195,7 +2209,7 @@
       img.src='src/trees/'+(['oak','cherry','pine','willow'].includes(t.species)?t.species:'oak')+'_mature.png';img.alt='';
       b.append(img,document.createTextNode(t.name||dateLabel(t.start)));btns.appendChild(b);
       b.onclick=()=>{
-        const s=state.sessions.find(x=>x.shared===t.tree)||{...E.createSession({minutes:t.minutes,tag:'study',species:t.species,seed:t.seed,season:t.season,startedAt:t.start}),shared:t.tree,status:'done',partnerName:'搭档',pairId:pairLink.channel,treeName:t.name,endedAt:t.start+t.minutes*60000};
+        const s=state.sessions.find(x=>x.shared===t.tree)||{...E.createSession({minutes:t.minutes,tag:'study',species:t.species,seed:t.seed,season:t.season,startedAt:t.start}),minutes:t.minutes,endsAt:t.end||t.start+t.minutes*60000,shared:t.tree,status:'done',partnerName:'搭档',pairId:pairLink.channel,treeName:t.name,endedAt:t.end||t.start+t.minutes*60000};
         closeSheet(us);showTreeDetail(s);
       };
     }
@@ -2499,7 +2513,7 @@
     if(pairLink.snapshot().some(e=>e.kind==='result'&&e.tree===d.id&&e.by===pairConfig.side))return;
     const status=s.status==='done'?'done':'failed';
     if(status==='failed')pairLink.send('visitLeft',{id:d.id});
-    pairLink.add('result',{tree:d.id,status,minutes:d.minutes,start:d.start,species:d.species,season:d.season,seed:d.seed});
+    pairLink.add('result',{tree:d.id,status,minutes:d.minutes,start:d.start,end:d.end,species:d.species,season:d.season,seed:d.seed});
   }
   function setupLodge(){
     if(!lodge)return;
