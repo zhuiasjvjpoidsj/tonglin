@@ -401,7 +401,42 @@
     }).catch(function () { /* 浏览器拒绝，不阻止专注 */ });
   }
 
+  // 房主收到本局回执后再进入计时。重发沿用同一时间和种子。
+  let openingRoom=false, pendingStart=null;
+  function cancelStart(){
+    if(!pendingStart)return;
+    clearInterval(pendingStart.timer);
+    pendingStart=null;
+    el.btnOk.disabled=false;
+    el.btnOk.textContent=room?'我已准备好 · 一起开始':'种下';
+  }
+  function awaitStart(plan,send,confirmed,expired){
+    if(pendingStart)return;
+    const wait=pendingStart={plan,confirmed};
+    const deadline=Date.now()+12000;
+    wait.timer=setInterval(()=>{
+      if(pendingStart!==wait)return;
+      if(Date.now()>=deadline){cancelStart();expired();return}
+      send();
+    },1000);
+    send();
+  }
+  function confirmStart(at,seed){
+    const wait=pendingStart;
+    if(!wait||wait.plan.start!==at||wait.plan.seed!==seed)return;
+    cancelStart();
+    wait.confirmed();
+  }
+  function localStart(at,sent){
+    if(!Number.isSafeInteger(at))return null;
+    const now=Date.now();
+    if(Number.isSafeInteger(sent)&&Math.abs(at-sent)<=15000){
+      return Math.abs(now-sent)>2000?now+(at-sent):at;
+    }
+    return Math.abs(now-at)<=15000?at:null;
+  }
   function startSession() {
+    if(pendingStart||openingRoom)return toast('正在等待搭档确认');
     if(live)return;
     if(joining)return toast('正在连接搭档，请稍候');
     if(composing)return offer();
@@ -421,6 +456,7 @@
     }
     // 联机局记下搭档，事后看记录才知道跟谁一起种的
     if (room) {
+      s.roomStart=now;
       s.pairId = room.peerCode || null;
       s.partnerName = room.peerName || null;
     }
@@ -428,26 +464,29 @@
     if (room && room.isHost) {
       const start=['START',now,s.minutes,s.species,s.season,s.tag,s.seed,s.mode,state.settings.graceSec,state.settings.peerTimeoutSec];
       const host=room;
-      if(!host.send(...start))return toast('正在重连，请稍后再试');
-      repeatStart(host,s,()=>host.send(...start));
+      el.btnOk.disabled=true;
+      el.btnOk.textContent='等待搭档进入计时…';
+      const ticket=host.peerTicket||'';
+      awaitStart({start:now,seed:s.seed},()=>host.send(...start,Date.now(),ticket),()=>{
+        if(room===host&&!live)startLocal(s);
+      },()=>{
+        host.send('STOP',now,s.seed);
+        closeSheet(el.sheetMake);openSheet(el.sheetRoom);
+        setRoomStatus('搭档未确认，尚未开局。请双方保持页面打开，重新准备。');
+        host.expiredTicket=ticket;
+        if(ticket)host.send('RESET_READY',ticket);
+        host.peerReady=false;paintReady();
+      });
+      return;
     }
+    startLocal(s);
+  }
+  function startLocal(s){
     if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
     else A.stop();
     A.ping('start');
-    closeSheet(el.sheetMake);
+    closeSheet(el.sheetMake);closeSheet(el.sheetRoom);
     enterFocus(s);
-  }
-
-  // 同一局只补发原来的开始时间和种子，收到对方的第一条进度后停止。
-  function repeatStart(host,s,send){
-    host.startConfirmed=false;
-    let left=10;
-    const timer=setInterval(()=>{
-      if(room!==host||live?.session!==s||host.startConfirmed||!left--||Date.now()-s.startedAt>12000){
-        clearInterval(timer);return;
-      }
-      send();
-    },1000);
   }
 
   function enterFocus(s, isResume) {
@@ -514,7 +553,7 @@
       if(room && s.pairId && !s.shared){
         if(!live.waitForResult)live.waitForResult=now;
         if(!live.lastSent || now-live.lastSent>=1000 || live.peerDone){
-          room.send('END',s.startedAt,s.seed);live.lastSent=now;
+          room.send('END',s.roomStart||s.startedAt,s.seed);live.lastSent=now;
         }
         if(!live.peerDone){
           el.focusTime.textContent='核对中…';
@@ -562,7 +601,7 @@
 
     var s = live.session;
     if (room && s.pairId && (status==='failed'||status==='abandoned') && reason !== 'peer_stop') {
-      room.send('STOP', s.startedAt, s.seed);
+      room.send('STOP', s.roomStart||s.startedAt, s.seed);
     }
     if(s.shared){
       let verdict;try{verdict=recordPair(s,status)}catch{toast('本机存储不足，请备份记录')}
@@ -904,7 +943,7 @@
   // （复制必须在点击手势里做，所以不在这里硬塞）
   function inviteFriend(code, name) {
     if (!roomApi) { toast('联机模块没加载'); return; }
-    if (room) { toast('已经在房间里了，先离开再邀请'); return; }
+    if(!reserveRoom())return;
 
     var rc = roomApi.newCode();
     closeSheet(el.sheetFriends);
@@ -913,6 +952,7 @@
 
     var r = makeRoom();
     r.host(rc, myIdentityCode(), myName(), function (ok) {
+      openingRoom=false;
       if (!ok) {
         setRoomStatus('服务器没连上，再点一次');
         toast('房没开成');
@@ -1740,6 +1780,7 @@
 
   el.btnStart.addEventListener('click', function () {
     A.unlock();composing=false;
+    if(openingRoom||pendingStart)return toast('正在等待搭档确认');
     if(proposal){openSheet(us);return}
     if(room&&(!room.isHost||!room.peerReady)){paintReady();openSheet(el.sheetRoom);return}
     openMake();
@@ -1861,12 +1902,20 @@
 
   // 对方开局了：用同一个起始时刻建会话，两边计时才对得上
   function onPeerStart(p) {
-    if(live||!room||room.isHost||!room.myReady||p.length<9)return;
-    if(!Number.isFinite(+p[1])||Math.abs(Date.now()-Number(p[1]))>15000||!E.SPECIES.some(x=>x.id===p[3])||!E.SEASONS.some(x=>x.id===p[4]))return;
+    if(!room||room.isHost||p.length<9)return;
+    if(live){
+      if(!live.finished&&+p[1]===(live.session.roomStart||live.session.startedAt)&&+p[6]===live.session.seed)
+        room.send('STARTED',p[1],p[6]);
+      return;
+    }
+    if(!room.myReady||(p[11]&&p[11]!==room.ticket))return;
+    const local=localStart(+p[1],+p[10]);
+    if(local===null){setRoomStatus('开局时间不同步，请两边开启自动校时后重新准备');return}
+    if(!E.SPECIES.some(x=>x.id===p[3])||!E.SEASONS.some(x=>x.id===p[4]))return;
     if(+p[9]>=1&&+p[9]<=300)room.peerTimeoutMs=+p[9]*1000;
     var at = parseInt(p[1], 10);
     if (!at || isNaN(at)) at = Date.now();
-    if (state.sessions.some(x => x.startedAt === at && x.seed === +p[6])) return;
+    if (state.sessions.some(x => (x.roomStart||x.startedAt) === at && x.seed === +p[6])) return;
     var mins = parseInt(p[2], 10);
     if (!mins || isNaN(mins)) mins = 25;
     var s = E.createSession({
@@ -1876,8 +1925,9 @@
       season: p[4] || state.settings.season,
       seed: (function () { var v = parseInt(p[6], 10); return isNaN(v) ? null : v; })(),
       mode: /^(strict|loose)$/.test(p[7]) ? p[7] : state.settings.mode,
-      startedAt: at
+      startedAt: local
     });
+    s.roomStart=at;
     if (room) {
       s.pairId = room.peerCode || null;
       s.partnerName = room.peerName || null;
@@ -1885,7 +1935,8 @@
     if (+p[8]>=1 && +p[8]<=600) s.graceSec = +p[8];
     closeSheet(el.sheetRoom);
     enterFocus(s);
-    toast('对方开局了，跟上');
+    room.send('STARTED',at,s.seed);
+    toast('已同步，开始专注');
   }
 
   var TAG_COLORS = ['#5b8def', '#e0803c', '#5faa6b', '#d95c7a', '#8a8f98', '#9b6bd6', '#3fa9a0', '#c9a227'];
@@ -1929,28 +1980,61 @@
     renderCustomTags();
   });
 
+  function reserveRoom(){
+    if(room||openingRoom||live||proposal||joining||pendingStart){
+      toast('请先结束当前连接或邀请');return false;
+    }
+    openingRoom=true;
+    return true;
+  }
   function makeRoom() {
     var r = new roomApi.Room();
     // 掉线判死阈值跟着设置走
     r.peerTimeoutMs = (state.settings.peerTimeoutSec || 12) * 1000;
-    r.onClose=()=>{if(room===r)toast('房间正在重新连接')};
-    r.onPeerJoin=name=>{setRoomStatus(name+' 已进入，等双方准备');paintReady()};
+    r.onClose=()=>{
+      if(room!==r)return;
+      if(!live){
+        r.peerReady=r.readyConfirmed=false;paintReady();
+        setRoomStatus('正在重连，等待双方重新确认…');
+      }
+      toast('房间正在重新连接');
+    };
+    r.canReplacePeer=()=>room===r&&r.isHost&&!live&&!pendingStart;
+    r.onPeerJoin=name=>{setRoomStatus(name+' 已进入，等搭档点准备');paintReady()};
     r.onLine = function (line) {
       var p = line.split('|');
-      if(p[0]==='TICK'&&room===r&&live)r.startConfirmed=true;
+      if(room!==r)return;
+      if(p[0]==='STARTED'&&r.isHost){confirmStart(+p[1],+p[2]);return}
+      if(p[0]==='TICK'&&r.isHost&&pendingStart&&!r.peerTicket){
+        const plan=pendingStart.plan;
+        if(Date.now()>=plan.start)confirmStart(plan.start,plan.seed);
+      }
+      if(p[0]==='RESET_READY'&&!live&&r.myReady&&p[1]===r.ticket){
+        r.myReady=r.readyConfirmed=false;paintReady();
+        setRoomStatus('开局没有同步成功，请再点一次准备');return;
+      }
+      if(p[0]==='READY_OK'&&r.myReady&&p[1]===r.ticket){
+        r.readyConfirmed=true;paintReady();setRoomStatus('房主已收到准备，等房主开始');return;
+      }
       if(p[0]==='READY'||p[0]==='UNREADY'){
-        if(live||r.peerReady===(p[0]==='READY'))return;
+        if(live||!r.isHost)return;
+        if(p[0]==='READY'){
+          if(p[2]&&p[2]===r.expiredTicket){r.send('RESET_READY',p[2]);return}
+          r.peerTicket=p[2]||'';
+          r.send('READY_OK',r.peerTicket);
+        }
+        if(r.peerReady===(p[0]==='READY'))return;
         r.peerReady=p[0]==='READY';paintReady();
         setRoomStatus(r.peerReady?'搭档已准备，房主可设置开局':'搭档取消了准备');
         if(r.peerReady)toast('搭档已准备');return;
       }
-      if(p[0]==='BYE'){r.peerFound=false;r.myReady=r.peerReady=false;paintReady();setRoomStatus('搭档已离开');return}
+      if(p[0]==='BYE'){cancelStart();r.peerFound=false;r.myReady=r.peerReady=false;paintReady();setRoomStatus('搭档已离开');return}
       if (p[0] === 'SIGNAL' && p[1]) {animateSignal(p[1]);return}
-      if(p[0]==='END' && room===r && live && !live.finished && +p[1]===live.session.startedAt && +p[2]===live.session.seed){
+      if(p[0]==='END' && room===r && live && !live.finished && +p[1]===(live.session.roomStart||live.session.startedAt) && +p[2]===live.session.seed){
         live.peerDone=true;return;
       }
       if (p[0] === 'STOP' && live && room === r && live.session.pairId &&
-          +p[1] === live.session.startedAt && +p[2] === live.session.seed) {
+          +p[1] === (live.session.roomStart||live.session.startedAt) && +p[2] === live.session.seed) {
         finishLive('failed', 'peer_stop');
         return;
       }
@@ -1972,11 +2056,12 @@
 
   var btnHost = document.getElementById('btnHost');
   if (btnHost) btnHost.addEventListener('click', function () {
-    if (room) { setRoomStatus('已经在房间里了'); return; }
+    if(!reserveRoom())return;
     var code = roomApi.newCode();
     setRoomStatus('正在连接公共服务器…');
     var r = makeRoom();
     r.host(code, myIdentityCode(), myName(), function (ok) {
+      openingRoom=false;
       if (!ok) { setRoomStatus('连不上公共服务器，检查网络'); r.close(); return; }
       room = r;
       showRoom(code, true);
@@ -2052,13 +2137,15 @@
       toast('房间码是 6 位字母数字');
       return;
     }
+    if(!reserveRoom())return;
     setRoomStatus('正在找这间房…');
     var r = makeRoom();
     r.onPeerJoin = function (name) {
-      showRoom(code, false);
+      if(room===r)showRoom(code, false);
       setRoomStatus('进去了：' + name);
     };
     r.join(code, myIdentityCode(), myName(), 12000, function (ok, err) {
+      openingRoom=false;
       if (!ok) {
         setRoomStatus(err || '没人应答');
         toast(err || '没人应答');
@@ -2074,7 +2161,11 @@
 
   var btnLeave = document.getElementById('btnLeaveRoom');
   if (btnLeave) btnLeave.addEventListener('click', function () {
-    if (room) { room.close(); room = null; }
+    if (room) {
+      const plan=pendingStart?.plan;
+      if(plan)room.send('STOP',plan.start,plan.seed);
+      cancelStart();room.close();room=null;
+    }
     paintReady();el.btnStart.textContent='开始专注';
     var box = document.getElementById('hostBox');
     if (box) box.style.display = 'none';
@@ -2113,18 +2204,21 @@
     const b=get('usReady');
     b.hidden=!room||room.paired;
     if(b.hidden)return;
-    b.textContent=room.isHost ? (room.peerReady?'搭档已准备 · 选时长开局':'等待搭档准备') : (room.myReady?'已就绪 · 点此取消':'我准备好了');
+    b.textContent=room.isHost ? (room.peerReady?'搭档已准备 · 选时长开局':'等待搭档准备') : (room.myReady?(room.readyConfirmed?'已就绪 · 点此取消':'等待房主确认 · 点此取消'):'我准备好了');
     if(!live)el.btnStart.textContent=room.isHost?'设置双人专注':room.myReady?'等待房主开始':'进入房间准备';
   }
   get('usReady').onclick=function(){
     if(!room||room.paired||live)return;
+    if(pendingStart)return toast('等待搭档进入计时…');
     if(room.isHost){
       if(!room.peerReady){toast('等搭档点准备');return}
       closeSheet(el.sheetRoom);openMake();return;
     }
     if(!room.ready())return toast('等待房主重新连接');
-    room.myReady=!room.myReady;room.send(room.myReady?'READY':'UNREADY',1);paintReady();
-    setRoomStatus(room.myReady?'你已准备好，等房主选时长并开始':'已取消准备');
+    room.myReady=!room.myReady;room.readyConfirmed=false;
+    room.ticket=roomApi.newCode();
+    room.send(room.myReady?'READY':'UNREADY',1,room.ticket);paintReady();
+    setRoomStatus(room.myReady?'正在把准备状态发给房主…':'已取消准备');
   };
   function pairRoom(host){
     const r=makeRoom();
@@ -2136,6 +2230,7 @@
   }
   const closedInvites=new Set();
   function clearProposal(){
+    if(pendingStart?.plan.id)cancelStart();
     if(proposal){
       clearInterval(proposal.retry);
       clearTimeout(proposal.expiry);
@@ -2157,7 +2252,7 @@
       if(p.mine&&!p.received)pairLink.send('invite',p.payload);
       else if(!p.mine&&p.accepted)pairLink.send('accept',{id:p.id});
     },1800);
-    p.expiry=setTimeout(()=>{if(proposal===p){clearProposal();toast('邀请已过期，可重新邀请')}},60000);
+    p.expiry=setTimeout(()=>{if(proposal===p&&!pendingStart){clearProposal();toast('邀请已过期，可重新邀请')}},60000);
   }
   function offer(){
     composing=false;
@@ -2169,6 +2264,14 @@
   function pairMessage(kind,data){
     if(!pairLink)return;
     lateMessage(kind,data);
+    if(kind==='go'&&live?.session.shared===data?.id&&data?.id&&room?.paired&&!room.isHost){
+      pairLink.send('started',{id:data.id,start:live.session.roomStart||live.session.startedAt,seed:live.session.seed});return;
+    }
+    const plan=pendingStart?.plan;
+    if(plan?.id&&plan.id===proposal?.id){
+      if(kind==='started'&&data?.id===plan.id){confirmStart(data.start,data.seed);return}
+      if(kind==='line'&&Array.isArray(data)&&data[0]==='TICK'&&data.at(-1)===plan.id)confirmStart(plan.start,plan.seed);
+    }
     if(kind==='line'){
       if(!room?.paired || !Array.isArray(data) || !live || data.pop()!==live.session.shared)return;
       const type=data[0];
@@ -2182,7 +2285,7 @@
       pairLink.send('received',{id:data.id});return;
     }
     if(kind==='invite' && proposal?.mine && !proposal.accepted && pairConfig.side===1)clearProposal();
-    if(kind==='invite' && !joining && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
+    if(kind==='invite' && !openingRoom && !joining && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
         data.minutes>=1 && data.minutes<=120 && E.SPECIES.some(sp=>sp.id===data.species) &&
         E.SEASONS.some(x=>x.id===data.season)){
       if(composing){composing=false;closeSheet(el.sheetMake)}
@@ -2193,25 +2296,36 @@
     if(kind==='received'&&proposal.mine){proposal.received=true;return}
     if(kind==='decline'){clearProposal();toast('这次邀请已结束');return}
     if(room||live)return;
-    if(kind==='accept'&&proposal.mine){
+    if(kind==='accept'&&proposal.mine&&!pendingStart){
       const plan={id:proposal.id,start:Date.now()+3000,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
-      pairLink.send('go',plan);beginPaired(plan,true);
-    }else if(kind==='go'&&!proposal.mine&&proposal.accepted&&Math.abs(Date.now()-data.start)<15000)beginPaired(data,false);
+      proposal.accepted=true;proposal.received=true;
+      get('usOffer').textContent='搭档已准备，正在确认计时…';
+      get('usDecline').hidden=true;
+      awaitStart(plan,()=>pairLink.send('go',{...plan,sent:Date.now()}),()=>beginPaired(plan,true),()=>{
+        pairLink.send('line',['STOP',plan.start,plan.seed,plan.id]);
+        pairLink.send('decline',{id:plan.id});clearProposal();
+        toast('未收到开局确认，请双方保持页面打开后重新邀请');
+      });
+    }else if(kind==='go'&&!proposal.mine&&proposal.accepted){
+      const local=localStart(data.start,data.sent);
+      if(local===null){get('usOffer').textContent='开局时间不同步，请开启自动校时后重新邀请';return}
+      beginPaired({...data,local},false);
+      pairLink.send('started',{id:data.id,start:data.start,seed:data.seed});
+    }
   }
   function beginPaired(plan,host){
     const p=proposal;
     clearProposal();closeSheet(us);closeSheet(el.sheetMake);
     room=pairRoom(host);
     room.peerTimeoutMs=p.timeout*1000;
-    const s=E.createSession({minutes:p.minutes,tag:'study',species:p.species,season:p.season,mode:p.mode,startedAt:plan.start,seed:plan.seed});
-    Object.assign(s,{shared:plan.id,pairId:pairLink.channel,partnerName:'搭档',graceSec:p.grace,peerTimeout:p.timeout});
+    const s=E.createSession({minutes:p.minutes,tag:'study',species:p.species,season:p.season,mode:p.mode,startedAt:plan.local||plan.start,seed:plan.seed});
+    Object.assign(s,{roomStart:plan.start,shared:plan.id,pairId:pairLink.channel,partnerName:'搭档',graceSec:p.grace,peerTimeout:p.timeout});
     enterFocus(s);
-    if(host)repeatStart(room,s,()=>pairLink.send('go',plan));
   }
   function recordPair(s,status){
     if(!s.shared||!pairLink||s.pairId!==pairLink.channel)return;
     if(!pairLink.snapshot().some(e=>e.kind==='result'&&e.tree===s.shared&&e.by===pairConfig.side)){
-      pairLink.add('result',{tree:s.shared,status:status==='done'?'done':'failed',minutes:s.minutes,start:s.startedAt,season:s.season,species:s.species,seed:s.seed});
+      pairLink.add('result',{tree:s.shared,status:status==='done'?'done':'failed',minutes:s.minutes,start:s.roomStart||s.startedAt,season:s.season,species:s.species,seed:s.seed});
     }
     return pairView.states.get(s.shared);
   }
@@ -2281,7 +2395,7 @@
   async function bindPair(config,rows){
     if(!crypto.subtle)return toast('请在 HTTPS 页面使用加密配对');
     if(!/^[\w-]{32}$/.test(config.secret)||![0,1].includes(config.side))return toast('配对码格式不对');
-    if(pairLink && (room?.paired||live))return toast('结束本局后再换配对');
+    if(pairLink && (pendingStart||room?.paired||live))return toast('结束本局后再换配对');
     pairLink?.close();pairLink=null;pairOnline=false;clearProposal();
     pairConfig=config;
     localStorage.setItem(pairKey,JSON.stringify(config));
@@ -2386,7 +2500,7 @@
       bindPair({secret:match[1],side:+(match[2]||1)});
     };
     get('usUnlink').onclick=()=>{
-      if(live||room?.paired)return;
+      if(live||pendingStart||room?.paired)return;
       if(!confirm('解除本机连接？请先备份。对方已有的记录和密钥仍然有效。'))return;
       hideCodes();pairLink?.close();pairLink=null;pairConfig=null;pairOnline=false;localStorage.removeItem(pairKey);clearProposal();
       if(lodge){visitor=joining=pairView=null;homeUpdate();showVisitor()}
@@ -2422,7 +2536,7 @@
       get('usText').value='';toast('已保存在本机，等待搭档接收');
     };
     get('usInvite').onclick=()=>{
-      if(room||live)return toast('请先离开当前房间或结束专注');
+      if(openingRoom||room||live)return toast('请先离开当前房间或结束专注');
       if(!pairOnline)return toast('等搭档上线，或者先留张便签');
       A.unlock();
       if(proposal&&!proposal.mine){
@@ -2587,7 +2701,7 @@
       lastSignal=Date.now();pairLink.send('cheer',{id:visitor.id});toast('已送出加油');
     };
     get('visitJoin').onclick=()=>{
-      if(!pairLink||!visitor||live||room||joining||proposal)return;
+      if(!pairLink||!visitor||live||room||openingRoom||joining||proposal)return;
       A.unlock();joining=visitor.id;showVisitor();
       const id=joining;
       const ask=()=>{if(joining===id&&pairLink)pairLink.send('visitAsk',{id})};
@@ -2621,7 +2735,7 @@
 
     setTimeout(function () {
       var bj = document.getElementById('btnJoin');
-      if (bj) bj.click();
+      if (bj&&!openingRoom&&!room) bj.click();
     }, 400);
   })();
 })();

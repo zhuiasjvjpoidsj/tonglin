@@ -59,11 +59,11 @@
     self.isHost = true;
     self._open(function (ok, err) {
       if (!ok) { cb(false, err); return; }
-      self.send('HELLO', self.myCode, self.myName);
+      self.hello();
       // 每隔几秒喊一声，让后来的人能找到
       self.announceTimer = setInterval(function () {
         if (!self.client || !self.client.connected) return;
-        if (self.isHost) self.send('HELLO', self.myCode, self.myName);
+        if (self.isHost) self.hello();
         self.client.ping();
       }, 4000);
       cb(true, null);
@@ -79,11 +79,11 @@
     self.isHost = false;
     self._open(function (ok, err) {
       if (!ok) { cb(false, err); return; }
-      self.send('HELLO', self.myCode, self.myName);
+      self.hello();
 
       self.announceTimer=setInterval(function(){
-        if(self.client && self.client.connected){ self.send('HELLO',self.myCode,self.myName);
-          if(self.peerFound&&typeof self.myReady==='boolean')self.send(self.myReady?'READY':'UNREADY',1);
+        if(self.client && self.client.connected){ self.hello();
+          if(self.peerFound&&typeof self.myReady==='boolean')self.send(self.myReady?'READY':'UNREADY',1,self.ticket||'');
           self.client.ping(); }
       },4000);
       var waited = 0;
@@ -123,8 +123,8 @@
           self._open(function(ok){
             if(self.closed)return;
             if(!ok){self.retry=setTimeout(resume,5000);return}
-            self.send('HELLO',self.myCode,self.myName);
-            if(self.myReady)self.send('READY','1');
+            self.hello();
+            if(self.myReady)self.send('READY','1',self.ticket||'');
           });
         }
         self.retry=setTimeout(resume,2000);
@@ -140,14 +140,27 @@
     tryNext();
   };
 
+  Room.prototype.hello = function () {
+    this.send('HELLO',this.myCode,this.myName.replaceAll('|',' '),this.isHost?'HOST':'GUEST');
+  };
+
   Room.prototype._onRaw = function (payload) {
+    if(this.closed)return;
     var bar = payload.indexOf('|');
     if (bar <= 0) return;
     var sender = payload.slice(0, bar);
     var line = payload.slice(bar + 1);
-    if (sender === this.myCode || (this.peerFound && sender !== this.peerCode)) return;          // 自己发的回显
-
+    if(sender===this.myCode)return;
     var p = line.split('|');
+    if(p[0]==='HELLO'){
+      if(p[1]!==sender||p[3]===(this.isHost?'HOST':'GUEST'))return;
+      // 旧页面断线未发 BYE 时，允许同一房间的新页面重新加入。
+      if(this.peerFound&&sender!==this.peerCode&&this.canReplacePeer?.()&&!this.peerAlive(12000)){
+        this.peerFound=this.peerReady=false;
+        this.peerTicket='';
+      }
+    }
+    if(this.peerFound&&sender!==this.peerCode)return;
     this.lastPeerSeen = Date.now();
 
     if (p[0] === 'HELLO') {
@@ -156,7 +169,7 @@
       this.peerCode = p[1] || '';
       this.peerName = p[2] || p[1] || '对方';
       this.peerFound = true;
-      if(fresh) this.send('HELLO',this.myCode,this.myName);
+      if(fresh) this.hello();
       if (fresh && this.onPeerJoin) this.onPeerJoin(this.peerName);
       return;
     }
