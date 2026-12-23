@@ -405,6 +405,7 @@
     if(live)return;
     if(joining)return toast('正在连接搭档，请稍候');
     if(composing)return offer();
+    if(proposal){closeSheet(el.sheetMake);openSheet(us);return toast('请先确认或取消双人邀请')}
     if(room && (!room.isHost||!room.peerReady||!room.ready()))return toast('请等对方准备就绪');
     var now = Date.now()+(room?3000:0);
     var s = E.createSession({
@@ -425,13 +426,28 @@
     }
     // 房主开局：把统一的起始时间广播出去，对方按同一个时刻算，两边才同步
     if (room && room.isHost) {
-      if(!room.send('START',now,s.minutes,s.species,s.season,s.tag,s.seed,s.mode,state.settings.graceSec,state.settings.peerTimeoutSec))return toast('正在重连，请稍后再试');
+      const start=['START',now,s.minutes,s.species,s.season,s.tag,s.seed,s.mode,state.settings.graceSec,state.settings.peerTimeoutSec];
+      const host=room;
+      if(!host.send(...start))return toast('正在重连，请稍后再试');
+      repeatStart(host,s,()=>host.send(...start));
     }
     if (state.settings.soundOn && draft.sound !== 'none') A.play(draft.sound);
     else A.stop();
     A.ping('start');
     closeSheet(el.sheetMake);
     enterFocus(s);
+  }
+
+  // 同一局只补发原来的开始时间和种子，收到对方的第一条进度后停止。
+  function repeatStart(host,s,send){
+    host.startConfirmed=false;
+    let left=10;
+    const timer=setInterval(()=>{
+      if(room!==host||live?.session!==s||host.startConfirmed||!left--||Date.now()-s.startedAt>12000){
+        clearInterval(timer);return;
+      }
+      send();
+    },1000);
   }
 
   function enterFocus(s, isResume) {
@@ -1724,6 +1740,7 @@
 
   el.btnStart.addEventListener('click', function () {
     A.unlock();composing=false;
+    if(proposal){openSheet(us);return}
     if(room&&(!room.isHost||!room.peerReady)){paintReady();openSheet(el.sheetRoom);return}
     openMake();
   });
@@ -1920,7 +1937,9 @@
     r.onPeerJoin=name=>{setRoomStatus(name+' 已进入，等双方准备');paintReady()};
     r.onLine = function (line) {
       var p = line.split('|');
+      if(p[0]==='TICK'&&room===r&&live)r.startConfirmed=true;
       if(p[0]==='READY'||p[0]==='UNREADY'){
+        if(live||r.peerReady===(p[0]==='READY'))return;
         r.peerReady=p[0]==='READY';paintReady();
         setRoomStatus(r.peerReady?'搭档已准备，房主可设置开局':'搭档取消了准备');
         if(r.peerReady)toast('搭档已准备');return;
@@ -2105,6 +2124,7 @@
     }
     if(!room.ready())return toast('等待房主重新连接');
     room.myReady=!room.myReady;room.send(room.myReady?'READY':'UNREADY',1);paintReady();
+    setRoomStatus(room.myReady?'你已准备好，等房主选时长并开始':'已取消准备');
   };
   function pairRoom(host){
     const r=makeRoom();
@@ -2114,7 +2134,14 @@
       close(){},ready(){return pairOnline}});
     return r;
   }
+  const closedInvites=new Set();
   function clearProposal(){
+    if(proposal){
+      clearInterval(proposal.retry);
+      clearTimeout(proposal.expiry);
+      closedInvites.add(proposal.id);
+      if(closedInvites.size>64)closedInvites.delete(closedInvites.values().next().value);
+    }
     proposal=null;get('usOffer').textContent='';get('usDecline').hidden=true;
     get('usInvite').textContent='邀请对方一起专注';
     get('usInvite').disabled=false;
@@ -2125,14 +2152,19 @@
     get('usInvite').textContent=p.mine?'邀请已发出':'准备好了 · 一起开始';
     get('usInvite').disabled=p.mine||p.accepted;
     get('usDecline').hidden=false;get('usDecline').textContent=p.mine?'撤回邀请':'暂时不方便';
-    setTimeout(()=>{if(proposal===p){clearProposal();toast('邀请已过期，可重新邀请')}},60000);
+    p.retry=setInterval(()=>{
+      if(proposal!==p||!pairLink||room||live)return;
+      if(p.mine&&!p.received)pairLink.send('invite',p.payload);
+      else if(!p.mine&&p.accepted)pairLink.send('accept',{id:p.id});
+    },1800);
+    p.expiry=setTimeout(()=>{if(proposal===p){clearProposal();toast('邀请已过期，可重新邀请')}},60000);
   }
   function offer(){
     composing=false;
     if(!pairOnline||room||live){toast('等你们都在线、退出其他房间后再邀请');return}
     const p={...draft,tag:'study',id:pairApi.secret(),mode:state.settings.mode,grace:state.settings.graceSec,timeout:state.settings.peerTimeoutSec};
     delete p.sound;
-    pairLink.send('invite',p);setProposal({...p,mine:true});closeSheet(el.sheetMake);openSheet(us);
+    pairLink.send('invite',p);setProposal({...p,mine:true,payload:p});closeSheet(el.sheetMake);openSheet(us);
   }
   function pairMessage(kind,data){
     if(!pairLink)return;
@@ -2145,13 +2177,20 @@
       if(type==='TICK')room.percent=Math.max(0,Math.min(100,Math.round(data[1]/10)));
       room.onLine(data.join('|'));return;
     }
+    if(kind==='invite'&&closedInvites.has(data?.id))return;
+    if(kind==='invite'&&proposal&&!proposal.mine&&proposal.id===data?.id){
+      pairLink.send('received',{id:data.id});return;
+    }
     if(kind==='invite' && proposal?.mine && !proposal.accepted && pairConfig.side===1)clearProposal();
     if(kind==='invite' && !joining && !live && !room && !proposal && data && Number.isInteger(data.minutes) &&
         data.minutes>=1 && data.minutes<=120 && E.SPECIES.some(sp=>sp.id===data.species) &&
         E.SEASONS.some(x=>x.id===data.season)){
+      if(composing){composing=false;closeSheet(el.sheetMake)}
+      pairLink.send('received',{id:data.id});
       setProposal({...data,mine:false,accepted:false});openSheet(us);toast('搭档想和你一起种树');return;
     }
     if(!proposal||proposal.id!==data?.id)return;
+    if(kind==='received'&&proposal.mine){proposal.received=true;return}
     if(kind==='decline'){clearProposal();toast('这次邀请已结束');return}
     if(room||live)return;
     if(kind==='accept'&&proposal.mine){
@@ -2167,6 +2206,7 @@
     const s=E.createSession({minutes:p.minutes,tag:'study',species:p.species,season:p.season,mode:p.mode,startedAt:plan.start,seed:plan.seed});
     Object.assign(s,{shared:plan.id,pairId:pairLink.channel,partnerName:'搭档',graceSec:p.grace,peerTimeout:p.timeout});
     enterFocus(s);
+    if(host)repeatStart(room,s,()=>pairLink.send('go',plan));
   }
   function recordPair(s,status){
     if(!s.shared||!pairLink||s.pairId!==pairLink.channel)return;
@@ -2387,7 +2427,7 @@
       A.unlock();
       if(proposal&&!proposal.mine){
         proposal.accepted=true;get('usInvite').disabled=true;
-        get('usOffer').textContent='已就绪，等待同步…';pairLink.send('accept',{id:proposal.id});return;
+        get('usOffer').textContent='已就绪，正在自动同步…';pairLink.send('accept',{id:proposal.id});return;
       }
       composing=true;closeSheet(us);openMake();el.btnOk.textContent='发送邀请 · 我已准备好';
     };

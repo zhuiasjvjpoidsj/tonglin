@@ -82,7 +82,9 @@
       self.send('HELLO', self.myCode, self.myName);
 
       self.announceTimer=setInterval(function(){
-        if(self.client && self.client.connected){ self.send('HELLO',self.myCode,self.myName); self.client.ping(); }
+        if(self.client && self.client.connected){ self.send('HELLO',self.myCode,self.myName);
+          if(self.peerFound&&typeof self.myReady==='boolean')self.send(self.myReady?'READY':'UNREADY',1);
+          self.client.ping(); }
       },4000);
       var waited = 0;
       var timer = setInterval(function () {
